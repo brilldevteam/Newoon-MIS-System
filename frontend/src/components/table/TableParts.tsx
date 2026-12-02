@@ -6,6 +6,22 @@ import { ReactNode, useEffect, useRef, useState } from 'react';
 
 export const tableHeadClass = 'px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-500';
 export const tableCellClass = 'px-4 py-3 align-middle';
+// Lower-priority columns drop out as the screen narrows so the rest of the row is never cut off (the page sidebar takes
+// about 300px, so the thresholds are higher than the usual breakpoints). What a hidden column held is repeated under the
+// name in the first cell with `showBelow`.
+export const hideBelow = {
+  md: 'hidden min-[1250px]:table-cell',
+  lg: 'hidden min-[1400px]:table-cell',
+  xl: 'hidden min-[1750px]:table-cell',
+  wide: 'hidden min-[2000px]:table-cell'
+};
+// Shown in the first cell only while the matching column is hidden.
+export const showBelow = {
+  md: 'min-[1250px]:hidden',
+  lg: 'min-[1400px]:hidden',
+  xl: 'min-[1750px]:hidden',
+  wide: 'min-[2000px]:hidden'
+};
 
 export function TableCard({ children }: { children: ReactNode }) {
   return <div className="min-w-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">{children}</div>;
@@ -137,10 +153,10 @@ export function QuickTabs({ tabs, active, counts, onChange }: { tabs: SortOption
 }
 
 // A column heading that sorts the list when clicked.
-export function SortHeader({ label, sortKey, sort, dir, onSort, align = 'left' }: { label: string; sortKey: string; sort: string; dir: 'asc' | 'desc'; onSort: (key: string) => void; align?: 'left' | 'right' }) {
+export function SortHeader({ label, sortKey, sort, dir, onSort, align = 'left', className = '' }: { label: string; sortKey: string; sort: string; dir: 'asc' | 'desc'; onSort: (key: string) => void; align?: 'left' | 'right'; className?: string }) {
   const active = sort === sortKey;
   return (
-    <th scope="col" aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={`${tableHeadClass} ${align === 'right' ? 'text-right' : ''}`}>
+    <th scope="col" aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={`${tableHeadClass} ${align === 'right' ? 'text-right' : ''} ${className}`}>
       <button type="button" onClick={() => onSort(sortKey)} className={`inline-flex items-center gap-1 uppercase tracking-wide hover:text-slate-900 ${active ? 'text-slate-900' : ''}`}>
         {label}
         {active ? (dir === 'asc' ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />) : null}
@@ -159,12 +175,12 @@ export function Pill({ children, tone = 'slate' }: { children: ReactNode; tone?:
   return <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${tones[tone]}`}>{children}</span>;
 }
 
-export function TableSkeleton({ columns, rows = 6 }: { columns: number; rows?: number }) {
+export function TableSkeleton({ columns, rows = 6, hide = [] }: { columns: number; rows?: number; hide?: string[] }) {
   return (
     <>
       {Array.from({ length: rows }, (_, row) => (
         <tr key={row} aria-hidden="true">
-          {Array.from({ length: columns }, (_, column) => <td key={column} className={tableCellClass}><div className="h-4 animate-pulse rounded bg-slate-100" style={{ width: `${60 + ((row + column) % 3) * 15}%` }} /></td>)}
+          {Array.from({ length: columns }, (_, column) => <td key={column} className={`${tableCellClass} ${hide[column] || ''}`}><div className="h-4 animate-pulse rounded bg-slate-100" style={{ width: `${60 + ((row + column) % 3) * 15}%` }} /></td>)}
         </tr>
       ))}
     </>

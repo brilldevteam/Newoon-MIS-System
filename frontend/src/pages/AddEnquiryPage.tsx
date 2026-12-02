@@ -1,5 +1,7 @@
 import { ArrowLeft, Eye, Paperclip, Plus, Save } from 'lucide-react';
-import { DocumentCard, PeopleDocuments } from '../components/AttachmentsPanel';
+import { DocumentCard } from '../components/AttachmentsPanel';
+import { PartiesPanel, type PartyCard } from '../components/PartiesPanel';
+import { EntityProfilePanel, type EntityProfileField } from '../components/EntityProfilePanel';
 import { attachmentPositionOptions, CONTACT_PERSON, placePerson, type PlacementLayout } from '../utils/attachment-people';
 import { PreliminaryOwnershipEditor } from '../components/PreliminaryOwnershipEditor';
 import { PreliminaryManagementEditor } from '../components/PreliminaryManagementEditor';
@@ -14,9 +16,9 @@ import { resolveOtherValue, SearchableMultiSelect, SearchableSelect, splitList }
 import { MultiFileUploadControl } from '../components/MultiFileUploadControl';
 import { TypedDateInput } from '../components/TypedDateInput';
 import { FillNote } from '../components/DocumentFillBar';
-import { kycDocumentTypes } from '../utils/kyc-document-types';
+import { crDocumentLabels, crDocumentTypes, enquiryDocumentTypes, kycDocumentTypes } from '../utils/kyc-document-types';
 import { STANDARD_DOCUMENT_HINT } from '../utils/upload-security';
-import { blankDocumentPerson, mergeDocumentPerson, mergeDocumentPersonInto, restoreDocumentPeople, type DocumentPerson } from '../utils/document-people';
+import { blankDocumentPerson, mergeDocumentPerson, mergeDocumentPersonInto, restoreDocumentPeople, type DocumentPerson, type PartyField } from '../utils/document-people';
 import { automaticIntakeApplication, appendReviewedPerson, applyAutomaticIdentity, newIntakePersonTargets, readIntakeDocument, reviewedPatch, validateIntakeFile, type IntakeApplication, type IntakeReading } from '../utils/document-intake';
 import { PeopleLink, PeopleLinkContext, SamePersonPicker } from '../components/SamePersonPicker';
 import { PeopleAdapter, PERSON_FIELDS, personChoices, personDetails, personKeys, syncLinkedPeople, toList } from '../utils/linked-people';
@@ -102,7 +104,7 @@ type PreliminaryDeclaration = {
   companyStampDataUrl?: string;
 };
 
-// Company details of an existing legal entity (Details step). Form key, name in the saved details / KYC Section A, label.
+// Company details of an existing legal entity (the Entity profile on the Attachments step). Form key, name in the saved details / KYC Section A, label.
 const companyProfileFields = [
   ['companyCrNumber', 'commercialRegistrationNo', 'Commercial Registration No', 'text'],
   ['companyIncorporationDate', 'dateOfIncorporation', 'Date of Incorporation', 'date'],
@@ -124,13 +126,6 @@ const companyProfileFields = [
   ['companyAuditor', 'approvedAuditor', 'Approved Auditor Name', 'text']
 ] as const;
 type CompanyProfileKey = (typeof companyProfileFields)[number][0];
-// How the company details are grouped on the Details step.
-const companyProfileGroups: Array<[string, CompanyProfileKey[]]> = [
-  ['Registration', ['companyCrNumber', 'companyIncorporationDate', 'companyCrExpiry', 'companyCountry', 'companyPlace', 'companyLegalForm']],
-  ['Contact', ['companyAddress', 'companyPoBox', 'companyTelephone', 'companyEmail', 'companyWebsite']],
-  ['Business', ['companyNature', 'companyIndustry', 'companyActivities']],
-  ['Financial', ['companyShareCapital', 'companyTaxNo', 'companyFinancialYearEnd', 'companyAuditor']]
-];
 type CompanyProfileForm = Record<CompanyProfileKey, string>;
 const blankCompanyProfile = (): CompanyProfileForm => Object.fromEntries(companyProfileFields.map(([key]) => [key, ''])) as CompanyProfileForm;
 const companyLegalForms = ['LLC', 'Branch', 'Partnership', 'Government entity', 'Registered in stock exchange', 'Trust/Funds', 'Sole establishment'];
@@ -243,8 +238,7 @@ function attachmentTemplates(enquiryType: EnquiryType, proposedLegalForm = ''): 
   if (enquiryType === 'CURRENT_CLIENT_NEW_SERVICES') {
     return [{ documentType: 'Additional document upload 1', fileName: '' }];
   }
-  const documentTypes = kycDocumentTypes;
-  return documentTypes.map((documentType) => ({ documentType, fileName: '' }));
+  return enquiryDocumentTypes.map((documentType) => ({ documentType, fileName: '' }));
 }
 
 function getRequestErrorMessage(error: any, fallback: string) {
@@ -352,6 +346,12 @@ function inferPhoneCountry(phone: string) {
   return match?.name || '';
 }
 
+function requestedServicesError(form: EnquiryValidationForm): string | null {
+  if (!form.requestedServices.length) return 'Select at least one requested service.';
+  if (form.requestedServices.includes('Other') && !form.requestedServicesOther.trim()) return 'Enter details for the other requested service.';
+  return null;
+}
+
 function validateEnquiryStep(form: EnquiryValidationForm, step: EnquiryStep): string | null {
   if (step === 'type' && !form.enquiryType) {
     return 'Select the enquiry type before continuing.';
@@ -362,27 +362,28 @@ function validateEnquiryStep(form: EnquiryValidationForm, step: EnquiryStep): st
       return 'Select the current client before continuing.';
     }
 
-    if (form.enquiryType === 'EXISTING_LEGAL_ENTITY' && !form.companyName.trim()) {
-      return 'Company name is required for an existing legal entity enquiry.';
-    }
+    const servicesError = requestedServicesError(form);
+    if (servicesError) return servicesError;
+  }
 
-    if (form.enquiryType === 'PROPOSED_COMPANY') {
-      if (!form.proposedCompanyName.trim()) return 'Proposed company name is required.';
-      if (!resolveOtherValue(form.proposedLegalForm, form.proposedLegalFormOther)) return 'Proposed legal form is required.';
-      if (!form.jurisdictionOfRegistration || (form.jurisdictionOfRegistration === 'Other' && !form.jurisdictionOfRegistrationOther.trim())) return 'Jurisdiction of registration is required.';
-      if (!form.countryOfIncorporation) return 'Country of incorporation is required.';
-      if (!form.proposedBusinessActivity.trim()) return 'Proposed business activity is required.';
-      if (!form.sourceOfInitialCapital.trim()) return 'Source of initial capital is required.';
-      if (!isProposedAddressOptional(form) && !form.proposedRegisteredOfficeAddress.trim()) return 'Proposed registered office address is required.';
-    }
+  if (step === 'attachments' && form.enquiryType === 'PROPOSED_COMPANY') {
+    const where = ' Enter it in the Proposed company profile on the Company tab.';
+    if (!form.proposedCompanyName.trim()) return `Proposed company name is required.${where}`;
+    if (!resolveOtherValue(form.proposedLegalForm, form.proposedLegalFormOther)) return `Proposed legal form is required.${where}`;
+    if (!form.jurisdictionOfRegistration || (form.jurisdictionOfRegistration === 'Other' && !form.jurisdictionOfRegistrationOther.trim())) return `Jurisdiction of registration is required.${where}`;
+    if (!form.countryOfIncorporation) return `Country of incorporation is required.${where}`;
+    if (!form.proposedBusinessActivity.trim()) return `Proposed business activity is required.${where}`;
+    if (!form.sourceOfInitialCapital.trim()) return `Source of initial capital is required.${where}`;
+    if (!isProposedAddressOptional(form) && !form.proposedRegisteredOfficeAddress.trim()) return `Proposed registered office address is required.${where}`;
+  }
 
-    if (!form.requestedServices.length) {
-      return 'Select at least one requested service.';
-    }
+  if (step === 'attachments' && form.enquiryType === 'EXISTING_LEGAL_ENTITY' && !form.companyName.trim()) {
+    return 'Company name is required. Enter the Legal Name of Company in the Entity profile on the Company tab.';
+  }
 
-    if (form.requestedServices.includes('Other') && !form.requestedServicesOther.trim()) {
-      return 'Enter details for the other requested service.';
-    }
+  if (step === 'notes' && form.enquiryType !== 'CURRENT_CLIENT_NEW_SERVICES') {
+    const servicesError = requestedServicesError(form);
+    if (servicesError) return servicesError;
   }
 
   if (step === 'contact' && form.enquiryType !== 'CURRENT_CLIENT_NEW_SERVICES') {
@@ -466,6 +467,8 @@ export function AddEnquiryPage() {
   const savedExtractionFiles = useRef(new Map<string, File>());
   const previousEnquiryType = useRef<EnquiryType | null>(null);
   const [documentPeople, setDocumentPeople] = useState<DocumentPerson[]>([]);
+  // Which uploaded document each Entity profile value was read from, by form key.
+  const [profileSources, setProfileSources] = useState<Record<string, string>>({});
   const createdIdRef = useRef<string | null>(null);
   const [duplicate, setDuplicate] = useState<EnquiryDuplicate | null>(null);
   const [error, setError] = useState('');
@@ -527,11 +530,11 @@ export function AddEnquiryPage() {
     role: person.files.length ? `Uploaded document: ${person.row.qidNumber || person.row.passportNumber || person.files[0] || ''}` : (person.positions || []).join(', ') || 'Added on Attachments',
     row: person.row
   });
-  const selectablePeople = useMemo(() => [...availableDocumentPeople.filter(person => (person.row.fullName || '').trim()).map(documentSlot), ...people], [people, availableDocumentPeople]);
+  const selectablePeople = useMemo(() => [...availableDocumentPeople.filter(person => person.partyType !== 'ENTITY' && (person.row.fullName || '').trim()).map(documentSlot), ...people], [people, availableDocumentPeople]);
   // The Contact step offers the people marked "Contact Person" on the Attachments step (everyone when nobody is marked yet),
   // plus the key contact already on the form so the current choice stays shown.
   const contactChoices = useMemo(() => {
-    const named = availableDocumentPeople.filter(person => (person.row.fullName || '').trim());
+    const named = availableDocumentPeople.filter(person => person.partyType !== 'ENTITY' && (person.row.fullName || '').trim());
     const marked = named.filter(person => person.positions?.includes(CONTACT_PERSON));
     return [...(marked.length ? marked : named).map(documentSlot), ...people.filter(person => person.slot === 'contact')];
   }, [people, availableDocumentPeople]);
@@ -554,6 +557,17 @@ export function AddEnquiryPage() {
         otherFiles: files.filter((file) => !person.kinds?.[file])
       };
     });
+  }, [documentPeople, attachments]);
+  // The parties shown on the Persons tab: individuals and entities, each with their copies.
+  const partyCards = useMemo<PartyCard[]>(() => {
+    const names = new Set(attachments.filter((attachment) => attachment.documentType === PEOPLE_DOCUMENT).flatMap(attachmentDisplayNames));
+    return documentPeople.filter((person) => !person.files.length || person.files.some((file) => names.has(file))).map((person) => ({
+      id: person.id,
+      partyType: person.partyType === 'ENTITY' ? 'ENTITY' : 'INDIVIDUAL',
+      row: person.row,
+      positions: person.positions || [],
+      files: person.files.filter((file) => names.has(file)).map((file) => ({ name: file, kind: person.kinds?.[file] || '' }))
+    }));
   }, [documentPeople, attachments]);
   // A Contact Person is copied to the Contact step only while it is empty; say when another contact is already there.
   const contactPersonNote = useMemo(() => {
@@ -964,7 +978,7 @@ export function AddEnquiryPage() {
   const steps = enquirySteps(form.enquiryType);
   const activeStepIndex = Math.max(0, steps.findIndex((step) => step.id === activeStep));
   const currentStep = steps[activeStepIndex] || steps[0];
-  // The Preliminary KYC preview of a proposed company starts at the Details step, after the Type and Attachments steps.
+  // The Preliminary KYC preview of a proposed company is shown from the Ownership step on, after the Type and Attachments steps.
   const showPreview = form.enquiryType === 'PROPOSED_COMPANY' && !['type', 'attachments'].includes(currentStep.id);
   const currentStepError = validateEnquiryStep(form, currentStep.id);
   const proposedAddressRequired = form.enquiryType === 'PROPOSED_COMPANY' && !isProposedAddressOptional(form);
@@ -1063,6 +1077,8 @@ export function AddEnquiryPage() {
   async function readAttachment(documentType: string, files: File[]): Promise<FillOutcome | null> {
     if (formRef.current.enquiryType === 'CURRENT_CLIENT_NEW_SERVICES') return null;
     if (/signature|stamp|screening|crrf/i.test(documentType)) return null;
+    // The Arabic CR copy is only kept with the enquiry; it is not read.
+    if (documentType === 'Commercial Registration Extract (Arabic)') return null;
     extractionPending.current += 1;
     const task = extractionQueue.current.then(async (): Promise<FillOutcome> => {
       const notes: string[] = [];
@@ -1070,7 +1086,7 @@ export function AddEnquiryPage() {
       for (const file of files) {
         if (validateIntakeFile(file)) { warning = true; notes.push(`${file.name}: added; enter its details manually.`); continue; }
         try {
-          const companyDocument = /Commercial Registration|Corporate Documents - Company|Entity Card|Certificate of Incorporation|Articles of Association|Tax Card|CR of legal entity parties/i.test(documentType);
+          const companyDocument = /Commercial Registration|Public CR|Corporate Documents - Company|Entity Card|Certificate of Incorporation|Articles of Association|Tax Card|CR of legal entity parties/i.test(documentType);
           let reading = documentReadings.current.get(file);
           if (!reading) {
             reading = await readIntakeDocument(file, companyDocument ? 'COMPANY' : 'AUTO', readEnquiryCompanyDocument, readEnquiryIdentityDocument);
@@ -1133,6 +1149,8 @@ export function AddEnquiryPage() {
             // Corporate shareholder copies must not populate the applicant company's own details.
             if (documentType === 'CR of legal entity parties' && outcome.application.kind === 'COMPANY') outcome.application.fields = [];
             await applyIntake(outcome.application);
+            const applied = outcome.application.fields.filter(item => item.selected).flatMap(item => Object.keys(item.patch));
+            if (applied.length) setProfileSources(sources => ({ ...sources, ...Object.fromEntries(applied.map(key => [key, documentType])) }));
           } else warning = true;
           notes.push(`${file.name}: ${outcome.note}`);
         } catch { warning = true; notes.push(`${file.name}: added, but details could not be read. Enter them manually.`); }
@@ -1146,6 +1164,7 @@ export function AddEnquiryPage() {
   // ---- People on the Attachments step: each person's QID / passport and their positions ----
   // Writes a person's positions to the form: ownership and management rows (proposed company) and the key contact.
   function placeDocumentPerson(person: DocumentPerson, positions: string[], before?: DocumentPerson) {
+    if (person.partyType === 'ENTITY') return;
     setForm((current) => {
       let next = current;
       if (current.enquiryType === 'PROPOSED_COMPANY') {
@@ -1188,8 +1207,63 @@ export function AddEnquiryPage() {
   }
 
   // A new, empty person card: the name, copies and positions are filled on it.
-  function addPerson() {
-    updateDocumentPeople((current) => [...current, blankDocumentPerson()]);
+  function addParty(partyType: 'INDIVIDUAL' | 'ENTITY') {
+    updateDocumentPeople((current) => [...current, { ...blankDocumentPerson(), partyType }]);
+  }
+
+  function setPartyField(personId: string, key: PartyField, value: string) {
+    const before = documentPeopleRef.current.find((person) => person.id === personId);
+    if (!before) return;
+    const next = updateDocumentPeople((current) => current.map((person) => person.id === personId ? { ...person, row: { ...person.row, [key]: value } } : person)).find((person) => person.id === personId);
+    if (next?.positions?.length) placeDocumentPerson(next, next.positions, before);
+  }
+
+  // A document added to an entity: its CR / company documents are read into the entity profile (empty fields only).
+  async function addEntityFiles(personId: string, documentType: string, files: File[]) {
+    const fresh = files.filter((file) => !documentPeopleRef.current.some((person) => person.files.includes(file.name)));
+    if (!fresh.length) { setPeopleNote({ tone: 'warn', text: 'These files are already added.' }); return; }
+    setAttachments((current) => setAttachmentFilesByType(current, PEOPLE_DOCUMENT, fresh));
+    setPeopleReadingId(`${personId}:${documentType}`);
+    extractionPending.current += 1;
+    const readable = documentType !== 'Commercial Registration Extract (Arabic)' && /Commercial Registration|Public CR|Entity Card|Certificate of Incorporation|Articles of Association|Tax Card/i.test(documentType);
+    const task = extractionQueue.current.then(async () => {
+      const notes: string[] = [];
+      let warning = false;
+      for (const file of fresh) {
+        let fill: Partial<Record<PartyField, string>> = {};
+        if (readable && !validateIntakeFile(file)) {
+          try {
+            let reading = documentReadings.current.get(file);
+            if (!reading) { reading = await readIntakeDocument(file, 'COMPANY', readEnquiryCompanyDocument, readEnquiryIdentityDocument); documentReadings.current.set(file, reading); }
+            if (reading.kind === 'COMPANY') {
+              const company = reading.data.company;
+              const map: Array<[keyof typeof company, PartyField]> = [
+                ['legalName', 'fullName'], ['commercialRegistrationNo', 'crNumber'], ['dateOfIncorporation', 'incorporationDate'], ['crExpiryDate', 'crExpiry'],
+                ['countryOfIncorporation', 'country'], ['placeOfIncorporation', 'place'], ['legalForm', 'legalForm'], ['registeredOfficeAddress', 'address'],
+                ['shareCapital', 'shareCapital'], ['taxIdentificationNo', 'taxNo'], ['licenseActivities', 'activities']
+              ];
+              for (const [from, to] of map) {
+                const value = (company[from] || '').trim();
+                if (value) fill[to] = to === 'country' ? (matchOption(value, countryOptions) || value) : value;
+              }
+            }
+          } catch { fill = {}; }
+        }
+        updateDocumentPeople((current) => current.map((person) => person.id !== personId ? person : {
+          ...person,
+          files: [...new Set([...person.files, file.name])],
+          kinds: { ...(person.kinds || {}), [file.name]: documentType },
+          row: { ...fill, ...Object.fromEntries(Object.entries(person.row).filter(([, value]) => Boolean(value))) }
+        }));
+        if (!readable) notes.push(`${file.name}: added.`);
+        else if (Object.keys(fill).length) notes.push(`${file.name}: ${Object.keys(fill).length} details read into the entity profile.`);
+        else { warning = true; notes.push(`${file.name}: added; enter the details manually.`); }
+      }
+      return { tone: warning ? 'warn' : 'ok', text: notes.join(' ') } as FillOutcome;
+    });
+    extractionQueue.current = task.catch(() => undefined);
+    try { setPeopleNote(await task); } catch { setPeopleNote({ tone: 'warn', text: 'The files were added, but their details could not be read. Enter them manually.' }); }
+    finally { extractionPending.current -= 1; setPeopleReadingId(''); }
   }
 
   // Removing a person also removes their copies and the rows written for them (rows with entered data stay).
@@ -1249,13 +1323,6 @@ export function AddEnquiryPage() {
     if (!before) return;
     const next = updateDocumentPeople((current) => current.map((person) => person.id === personId ? { ...person, positions } : person)).find((person) => person.id === personId);
     if (next) placeDocumentPerson(next, positions, before);
-  }
-
-  function setPersonName(personId: string, fullName: string) {
-    const before = documentPeopleRef.current.find((person) => person.id === personId);
-    if (!before) return;
-    const next = updateDocumentPeople((current) => current.map((person) => person.id === personId ? { ...person, row: { ...person.row, fullName } } : person)).find((person) => person.id === personId);
-    if (next?.positions?.length) placeDocumentPerson(next, next.positions, before);
   }
 
   // Removing one copy keeps the person.
@@ -1369,17 +1436,7 @@ export function AddEnquiryPage() {
             </div>
           ) : null}
 
-          {currentStep.id === 'details' && form.enquiryType === 'PROPOSED_COMPANY' ? (
-            <ProposedCompanyDetails
-              form={form}
-              attachments={attachments}
-              proposedAddressRequired={proposedAddressRequired}
-              onFormChange={setForm}
-              onAttachmentsChange={setAttachments}
-            />
-          ) : null}
-
-          {currentStep.id === 'details' && form.enquiryType !== 'PROPOSED_COMPANY' ? (
+          {currentStep.id === 'details' ? (
             <div className="grid gap-4 md:grid-cols-2">
               {form.enquiryType === 'CURRENT_CLIENT_NEW_SERVICES' ? (
                 <label className="text-sm font-medium text-slate-700">
@@ -1391,47 +1448,6 @@ export function AddEnquiryPage() {
                     ))}
                   </select>
                 </label>
-              ) : null}
-
-              {form.enquiryType === 'EXISTING_LEGAL_ENTITY' ? (
-                <label className="text-sm font-medium text-slate-700">
-                  Company name <RequiredMark />
-                  <input required value={form.companyName} onChange={(event) => setForm({ ...form, companyName: event.target.value })} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-                </label>
-              ) : null}
-
-              {form.enquiryType === 'EXISTING_LEGAL_ENTITY' ? (
-                <section aria-labelledby="company-details" className="space-y-3 md:col-span-2">
-                  <div className="flex flex-wrap items-end justify-between gap-2">
-                    <div>
-                      <h3 id="company-details" className="text-sm font-semibold text-slate-900">Company details</h3>
-                      <p className="mt-0.5 text-xs text-slate-500">Filled from the Commercial Registration on the Attachments step. Check them and complete what is missing; they carry into the KYC.</p>
-                    </div>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600">{companyProfileFields.filter(([key]) => form[key].trim()).length} of {companyProfileFields.length} filled</span>
-                  </div>
-                  {companyProfileGroups.map(([title, keys]) => (
-                    <fieldset key={title} className="rounded-lg border border-slate-200 bg-white p-3">
-                      <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</legend>
-                      <div className="grid gap-x-3 gap-y-2.5 md:grid-cols-2 lg:grid-cols-3">
-                        {companyProfileFields.filter(([key]) => keys.includes(key)).map(([key, , label, kind]) => (
-                          <label key={key} className={`block min-w-0 text-xs font-medium text-slate-600 ${kind === 'textarea' ? 'md:col-span-2 lg:col-span-3' : ''}`}>
-                            {label}
-                            {kind === 'date' ? (
-                              <TypedDateInput value={form[key]} onChange={(value) => setForm({ ...form, [key]: value })} className="mt-1 min-h-9 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm font-normal" />
-                            ) : kind === 'country' ? (
-                              <SearchableSelect label="" value={form[key]} options={countryOptions} onChange={(value) => setForm({ ...form, [key]: value })} />
-                            ) : kind === 'textarea' ? (
-                              <textarea rows={2} value={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.value })} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm font-normal" />
-                            ) : (
-                              <input value={form[key]} list={kind === 'legalForm' ? 'company-legal-forms' : undefined} onChange={(event) => setForm({ ...form, [key]: event.target.value })} className="mt-1 min-h-9 w-full rounded-md border border-slate-300 px-3 py-1.5 text-sm font-normal" />
-                            )}
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  ))}
-                  <datalist id="company-legal-forms">{companyLegalForms.map((option) => <option key={option} value={option} />)}</datalist>
-                </section>
               ) : null}
 
               <SearchableMultiSelect
@@ -1622,21 +1638,71 @@ export function AddEnquiryPage() {
               attachments={attachments}
               onChange={setAttachments}
               onFilesAdded={readAttachment}
+              profile={form.enquiryType === 'EXISTING_LEGAL_ENTITY' ? {
+                fields: [
+                  { key: 'companyName', label: 'Legal Name of Company *', kind: 'text' as const },
+                  ...companyProfileFields.map(([key, , label, kind]) => ({ key, label, kind }))
+                ].map(field => ({ ...field, value: String((form as unknown as Record<string, unknown>)[field.key] ?? ''), source: profileSources[field.key] })),
+                countryOptions,
+                legalForms: companyLegalForms,
+                onChange: (key: string, value: string) => { setForm(current => ({ ...current, [key]: value })); setProfileSources(sources => ({ ...sources, [key]: '' })); }
+              } : form.enquiryType === 'PROPOSED_COMPANY' ? {
+                title: 'Proposed company profile',
+                hint: 'Fills in as documents are uploaded. Check each value and complete what is missing; it carries into the Preliminary KYC.',
+                fields: [
+                  { key: 'proposedCompanyName', label: 'Proposed Company Name', kind: 'text' as const, value: form.proposedCompanyName, required: true },
+                  { key: 'proposedLegalForm', label: 'Proposed Legal Form', kind: 'select' as const, value: form.proposedLegalForm, options: legalForms.filter(Boolean), otherKey: 'proposedLegalFormOther', otherValue: form.proposedLegalFormOther, required: true },
+                  { key: 'jurisdictionOfRegistration', label: 'Jurisdiction of Registration', kind: 'select' as const, value: form.jurisdictionOfRegistration, options: jurisdictions.filter((item) => item && item !== 'Other'), otherKey: 'jurisdictionOfRegistrationOther', otherValue: form.jurisdictionOfRegistrationOther, required: true },
+                  { key: 'countryOfIncorporation', label: 'Country of Incorporation', kind: 'country' as const, value: form.countryOfIncorporation, required: true },
+                  { key: 'proposedBusinessActivity', label: 'Proposed Business Activity', kind: 'text' as const, value: form.proposedBusinessActivity, required: true },
+                  { key: 'sourceOfInitialCapital', label: 'Source of Initial Capital', kind: 'text' as const, value: form.sourceOfInitialCapital, required: true },
+                  { key: 'proposedRegisteredOfficeAddress', label: 'Proposed Registered Office Address', kind: 'textarea' as const, value: form.proposedRegisteredOfficeAddress, required: proposedAddressRequired }
+                ].map(field => ({ ...field, source: profileSources[field.key] })),
+                countryOptions,
+                legalForms: [],
+                onChange: (key: string, value: string) => {
+                  // Choosing a listed legal form / jurisdiction clears the typed "Other" text.
+                  const cleared: Record<string, string> = key === 'proposedLegalForm' && value !== 'Other' ? { proposedLegalFormOther: '' } : key === 'jurisdictionOfRegistration' && value !== 'Other' ? { jurisdictionOfRegistrationOther: '' } : {};
+                  setForm(current => ({ ...current, [key]: value, ...cleared }));
+                  setProfileSources(sources => ({ ...sources, [key]: '' }));
+                }
+              } : undefined}
               people={form.enquiryType === 'CURRENT_CLIENT_NEW_SERVICES' ? undefined : {
-                people: attachmentPeople,
+                parties: partyCards,
                 positionOptions: attachmentPositionOptions,
+                countryOptions,
+                legalForms: companyLegalForms,
+                entityDocumentTypes: [...crDocumentTypes, ...enquiryDocumentTypes.filter((type) => type !== PEOPLE_DOCUMENT && !crDocumentTypes.includes(type))],
+                entityDocumentLabels: crDocumentLabels,
+                entityCrTypes: crDocumentTypes,
                 readingId: peopleReadingId,
                 note: peopleNote,
                 onNote: setPeopleNote,
-                onAddPerson: addPerson,
-                onRemovePerson: removePerson,
-                onAddFiles: (personId, kind, files) => void addPersonFiles(personId, kind, files),
+                onAdd: addParty,
+                onRemove: removePerson,
+                onField: setPartyField,
+                onAddIdentityFiles: (personId, kind, files) => void addPersonFiles(personId, kind, files),
+                onAddEntityFiles: (personId, documentType, files) => void addEntityFiles(personId, documentType, files),
                 onRemoveFile: removePersonFile,
-                onName: setPersonName,
                 onPositions: setPersonPositions,
                 contactNote: contactPersonNote
               }}
             />
+          ) : null}
+
+          {currentStep.id === 'notes' && form.enquiryType !== 'CURRENT_CLIENT_NEW_SERVICES' ? (
+            <div className="mb-4">
+              <SearchableMultiSelect
+                label="Requested services *"
+                value={form.requestedServices}
+                options={newoonServiceOptions}
+                onChange={(services) => setForm({ ...form, requestedServices: services, ...(services.includes('Other') ? {} : { requestedServicesOther: '' }) })}
+                otherValue={form.requestedServicesOther}
+                onOtherChange={(value) => setForm({ ...form, requestedServicesOther: value })}
+                allowOther
+                wide
+              />
+            </div>
           ) : null}
 
           {currentStep.id === 'notes' ? (
@@ -1684,67 +1750,6 @@ export function AddEnquiryPage() {
     </form>
     </PeopleLinkContext.Provider>
   );
-}
-
-function ProposedCompanyDetails({
-  form,
-  attachments,
-  proposedAddressRequired,
-  onFormChange,
-  onAttachmentsChange
-}: {
-  form: EnquiryValidationForm;
-  attachments: AttachmentDraft[];
-  proposedAddressRequired: boolean;
-  onFormChange: (form: EnquiryValidationForm) => void;
-  onAttachmentsChange: (attachments: AttachmentDraft[]) => void;
-}) {
-  const legalForm = resolveOtherValue(form.proposedLegalForm, form.proposedLegalFormOther);
-  return <div className="grid gap-4 md:grid-cols-2">
-        <label className="text-sm font-medium text-slate-700">
-          Proposed company name <RequiredMark />
-          <input required value={form.proposedCompanyName} onChange={(event) => onFormChange({ ...form, proposedCompanyName: event.target.value })} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <SearchableSelect
-          label="Proposed legal form *"
-          value={form.proposedLegalForm}
-          otherValue={form.proposedLegalFormOther}
-          options={legalForms}
-          onChange={(value) => {
-            onFormChange({ ...form, proposedLegalForm: value, ...(value === 'Other' ? {} : { proposedLegalFormOther: '' }) });
-            onAttachmentsChange(mergeAttachmentTemplates('PROPOSED_COMPANY', value, attachments));
-          }}
-          onOtherChange={(value) => {
-            onFormChange({ ...form, proposedLegalFormOther: value });
-            if (form.proposedLegalForm === 'Other') onAttachmentsChange(mergeAttachmentTemplates('PROPOSED_COMPANY', value, attachments));
-          }}
-          allowOther
-        />
-        <SearchableSelect label="Jurisdiction of registration *" value={form.jurisdictionOfRegistration} otherValue={form.jurisdictionOfRegistrationOther} options={jurisdictions.filter((item) => item !== 'Other')} onChange={(value) => onFormChange({ ...form, jurisdictionOfRegistration: value, ...(value === 'Other' ? {} : { jurisdictionOfRegistrationOther: '' }) })} onOtherChange={(value) => onFormChange({ ...form, jurisdictionOfRegistrationOther: value })} allowOther />
-        <SearchableSelect label="Country of incorporation *" value={form.countryOfIncorporation} options={countryOptions} onChange={(value) => onFormChange({ ...form, countryOfIncorporation: value })} />
-        <label className="text-sm font-medium text-slate-700">
-          Proposed business activity <RequiredMark />
-          <input value={form.proposedBusinessActivity} onChange={(event) => onFormChange({ ...form, proposedBusinessActivity: event.target.value })} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label className="text-sm font-medium text-slate-700">
-          Source of initial capital <RequiredMark />
-          <input value={form.sourceOfInitialCapital} onChange={(event) => onFormChange({ ...form, sourceOfInitialCapital: event.target.value })} className="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <label className="text-sm font-medium text-slate-700 md:col-span-2">
-          Proposed registered office address {proposedAddressRequired ? <RequiredMark /> : null}
-          <textarea value={form.proposedRegisteredOfficeAddress} onChange={(event) => onFormChange({ ...form, proposedRegisteredOfficeAddress: event.target.value })} className="mt-1 min-h-20 w-full rounded-md border border-slate-300 px-3 py-2 text-sm" />
-        </label>
-        <SearchableMultiSelect
-          label="Requested services *"
-          value={form.requestedServices}
-          options={newoonServiceOptions}
-          onChange={(services) => onFormChange({ ...form, requestedServices: services, ...(services.includes('Other') ? {} : { requestedServicesOther: '' }) })}
-          otherValue={form.requestedServicesOther}
-          onOtherChange={(value) => onFormChange({ ...form, requestedServicesOther: value })}
-          allowOther
-          wide
-        />
-      </div>;
 }
 
 function ProposedCompanyPreview({ form, attachments }: { form: EnquiryValidationForm; attachments: AttachmentDraft[] }) {
@@ -1869,11 +1874,14 @@ function withAttachmentCopy(attachments: AttachmentDraft[], documentType: string
 }
 
 function enquirySteps(enquiryType: EnquiryType): Array<{ id: EnquiryStep; label: string; description: string }> {
+  // A company enquiry (existing or proposed) has no Details step: its company details are the profile on the Attachments step.
+  const companyEnquiry = enquiryType !== 'CURRENT_CLIENT_NEW_SERVICES';
   const steps: Array<{ id: EnquiryStep; label: string; description: string }> = [
     { id: 'type', label: 'Type', description: 'Select the enquiry category so the correct fields are shown.' },
-    { id: 'attachments', label: 'Attachments', description: 'Upload supporting documents.' },
-    { id: 'details', label: 'Details', description: 'Capture the company/client details and requested Newoon services.' }
+    { id: 'attachments', label: 'Attachments', description: companyEnquiry ? 'Upload the company documents and add each person or entity; their details are read from the documents.' : 'Upload supporting documents.' }
   ];
+  // An existing legal entity's company details come from the Attachments step, so it has no Details step.
+  if (!companyEnquiry) steps.push({ id: 'details', label: 'Details', description: 'Capture the company/client details and requested Newoon services.' });
 
   if (enquiryType !== 'CURRENT_CLIENT_NEW_SERVICES') {
     if (enquiryType === 'PROPOSED_COMPANY') {
@@ -1890,7 +1898,9 @@ function enquirySteps(enquiryType: EnquiryType): Array<{ id: EnquiryStep; label:
     steps.push({ id: 'exposure', label: 'Exposure', description: 'Record the countries and operating areas connected to this entity.' });
   }
 
-  steps.push({ id: 'notes', label: 'Notes', description: 'Add any supporting context before saving the enquiry.' });
+  steps.push(companyEnquiry
+    ? { id: 'notes', label: 'Services & Notes', description: 'Choose the requested Newoon services and add any supporting context before saving the enquiry.' }
+    : { id: 'notes', label: 'Notes', description: 'Add any supporting context before saving the enquiry.' });
   return steps;
 }
 
@@ -2068,7 +2078,8 @@ function AttachmentRows({
   attachments,
   onChange,
   onFilesAdded,
-  people
+  people,
+  profile
 }: {
   enquiryType: EnquiryType;
   proposedLegalForm: string;
@@ -2077,7 +2088,9 @@ function AttachmentRows({
   // Reads a file added to a type that can fill the form (company CR, key contact ID); null when it does not apply.
   onFilesAdded?: (documentType: string, files: File[]) => Promise<FillOutcome | null>;
   // The QID / passport of each person with their positions; not shown for a current client's additional uploads.
-  people?: ComponentProps<typeof PeopleDocuments>;
+  people?: ComponentProps<typeof PartiesPanel>;
+  // Live Entity profile shown beside the company documents (existing legal entity only).
+  profile?: { fields: EntityProfileField[]; countryOptions: string[]; legalForms: string[]; onChange: (key: string, value: string) => void; title?: string; hint?: string };
 }) {
   const [readNotes, setReadNotes] = useState<Record<string, FillOutcome>>({});
   const [readingType, setReadingType] = useState('');
@@ -2142,17 +2155,35 @@ function AttachmentRows({
   const isAdditionalUploadOnly = enquiryType === 'CURRENT_CLIENT_NEW_SERVICES';
   const entries = attachments.map((attachment, index) => ({ attachment, index }));
   // Each person's QID / passport is uploaded in the people section below, not as one shared document.
-  const companyEntries = entries.filter(({ attachment }) => kycDocumentTypes.includes(attachment.documentType) && attachment.documentType !== PEOPLE_DOCUMENT);
+  const isKnownType = (type: string) => enquiryDocumentTypes.includes(type);
+  const crEntries = entries.filter(({ attachment }) => crDocumentTypes.includes(attachment.documentType)).sort((a, b) => crDocumentTypes.indexOf(a.attachment.documentType) - crDocumentTypes.indexOf(b.attachment.documentType));
+  const companyEntries = entries.filter(({ attachment }) => isKnownType(attachment.documentType) && attachment.documentType !== PEOPLE_DOCUMENT && !crDocumentTypes.includes(attachment.documentType));
+
   // Files added from other steps (identity copies of the Ownership step, signatures ...) keep their own type.
-  const otherEntries = entries.filter(({ attachment }) => !isAdditionalAttachment(attachment) && !kycDocumentTypes.includes(attachment.documentType) && hasAttachmentContent(attachment));
+  const otherEntries = entries.filter(({ attachment }) => !isAdditionalAttachment(attachment) && !isKnownType(attachment.documentType) && hasAttachmentContent(attachment));
   const additionalEntries = entries.filter(({ attachment }) => isAdditionalAttachment(attachment));
-  const uploaded = companyEntries.filter(({ attachment }) => hasAttachmentContent(attachment)).length;
-  const percent = companyEntries.length ? Math.round((uploaded / companyEntries.length) * 100) : 0;
+  // The three CR copies count as one required item: any one of them satisfies it.
+  const crUploaded = crEntries.some(({ attachment }) => hasAttachmentContent(attachment));
+  const slotTotal = companyEntries.length + (crEntries.length ? 1 : 0);
+  const uploaded = companyEntries.filter(({ attachment }) => hasAttachmentContent(attachment)).length + (crUploaded ? 1 : 0);
+  const percent = slotTotal ? Math.round((uploaded / slotTotal) * 100) : 0;
+  const [tab, setTab] = useState<'company' | 'persons'>('company');
+  // A form opened before the extra CR copies existed still shows all three.
+  useEffect(() => {
+    if (isAdditionalUploadOnly) return;
+    const missing = crDocumentTypes.filter((type) => !attachments.some((attachment) => attachment.documentType === type));
+    if (missing.length) onChange([...attachments, ...missing.map((documentType) => ({ documentType, fileName: '' }))]);
+  }, [attachments, isAdditionalUploadOnly, onChange]);
+  const tabs: Array<{ id: 'company' | 'persons'; label: string; count: string }> = [
+    { id: 'company', label: 'Company', count: `${uploaded}/${slotTotal}` },
+    { id: 'persons', label: 'Persons', count: String(people?.parties.length ?? 0) }
+  ];
 
   const renderCard = ({ attachment, index }: { attachment: AttachmentDraft; index: number }, removable: boolean) => (
     <DocumentCard
       key={`${attachment.documentType}-${index}`}
-      title={attachment.documentType}
+      title={crDocumentLabels[attachment.documentType] || attachment.documentType}
+      dense={Boolean(profile)}
       names={attachmentDisplayNames(attachment)}
       reading={readingType === attachment.documentType}
       note={readNotes[attachment.documentType]}
@@ -2185,16 +2216,65 @@ function AttachmentRows({
 
       {!isAdditionalUploadOnly ? (
         <>
-          <div role="status" aria-label="Upload progress" className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-medium text-slate-800">Company documents</span>
-              <span className="text-slate-500">{uploaded} of {companyEntries.length} uploaded</span>
-            </div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${percent}%` }} /></div>
-            <p className="mt-2 text-[11px] text-slate-400">{STANDARD_DOCUMENT_HINT}</p>
+          <div role="tablist" aria-label="Attachment groups" className="flex gap-1 border-b border-slate-200">
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                id={`attachments-tab-${item.id}`}
+                aria-selected={tab === item.id}
+                aria-controls={`attachments-panel-${item.id}`}
+                onClick={() => setTab(item.id)}
+                className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-semibold transition-colors ${tab === item.id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}
+              >
+                {item.label}
+                <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tab === item.id ? 'bg-brand-50 text-brand-700' : 'bg-slate-100 text-slate-600'}`}>{item.count}</span>
+              </button>
+            ))}
           </div>
-          <div className="grid gap-3 md:grid-cols-2">{companyEntries.map((entry) => renderCard(entry, false))}</div>
-          {people ? <PeopleDocuments {...people} /> : null}
+
+          {tab === 'company' ? (
+            <div role="tabpanel" id="attachments-panel-company" aria-labelledby="attachments-tab-company" className="space-y-4">
+              <div role="status" aria-label="Upload progress" className="rounded-lg border border-slate-200 bg-slate-50/70 px-4 py-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-slate-800">Company documents</span>
+                  <span className="text-slate-500">{uploaded} of {slotTotal} uploaded</span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${percent}%` }} /></div>
+                <p className="mt-2 text-[11px] text-slate-400">{STANDARD_DOCUMENT_HINT}</p>
+              </div>
+              {(() => {
+                const documents = (
+                  <div className="space-y-3">
+                    {crEntries.length ? (
+                      <section aria-label="Commercial Registration" className="rounded-lg border border-slate-200 bg-slate-50/50 p-2">
+                        <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                          <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-600">Commercial Registration</h3>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${crUploaded ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>{crEntries.filter(({ attachment }) => hasAttachmentContent(attachment)).length} of {crEntries.length} copies</span>
+                        </div>
+                        <div className={`grid gap-2 ${profile ? 'sm:grid-cols-2' : 'md:grid-cols-3'}`}>{crEntries.map((entry) => renderCard(entry, false))}</div>
+                      </section>
+                    ) : null}
+                    <section aria-label="Other company documents" className="rounded-lg border border-slate-200 bg-slate-50/50 p-2">
+                      <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-600">Company documents</h3>
+                      <div className={`grid gap-2 ${profile ? 'sm:grid-cols-2' : 'md:grid-cols-2'}`}>{companyEntries.map((entry) => renderCard(entry, false))}</div>
+                    </section>
+                  </div>
+                );
+                return profile ? (
+                  <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+                    {documents}
+                    <EntityProfilePanel {...profile} />
+                  </div>
+                ) : documents;
+              })()}
+            </div>
+          ) : (
+            <div role="tabpanel" id="attachments-panel-persons" aria-labelledby="attachments-tab-persons" className="space-y-4">
+              {people ? <PartiesPanel {...people} /> : null}
+            </div>
+          )}
           {otherEntries.length ? (
             <section aria-label="Other documents">
               <h3 className="mb-2 text-sm font-semibold text-slate-900">Documents added from other steps</h3>

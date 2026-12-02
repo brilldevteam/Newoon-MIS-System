@@ -90,6 +90,8 @@ export function StatusBadge({ count }: { count: number }) {
 
 type DocumentCardProps = {
   title: string;
+  // Smaller card, used when the Entity profile sits beside the uploads.
+  dense?: boolean;
   names: string[];
   reading?: boolean;
   note?: FillOutcome;
@@ -97,14 +99,14 @@ type DocumentCardProps = {
   removable?: boolean;
   onSelect: (files: File[]) => void;
   onRemoveName: (index: number) => void;
-  onRemove: () => void;
+  onRemove?: () => void;
 };
 
-export function DocumentCard({ title, names, reading = false, note, onNote, removable = false, onSelect, onRemoveName, onRemove }: DocumentCardProps) {
+export function DocumentCard({ title, names, reading = false, note, onNote, removable = false, dense = false, onSelect, onRemoveName, onRemove }: DocumentCardProps) {
   return (
-    <article className={`rounded-lg border bg-white p-3 shadow-sm ${names.length ? 'border-emerald-200' : 'border-slate-200'}`}>
+    <article className={`rounded-lg border bg-white shadow-sm ${dense ? 'p-2' : 'p-3'} ${names.length ? 'border-emerald-200' : 'border-slate-200'}`}>
       <header className="flex items-start justify-between gap-2">
-        <h3 className="min-w-0 text-sm font-semibold text-slate-900">{title}</h3>
+        <h3 className={`min-w-0 font-semibold text-slate-900 ${dense ? 'text-xs leading-snug' : 'text-sm'}`}>{title}</h3>
         <div className="flex shrink-0 items-center gap-1.5">
           <StatusBadge count={names.length} />
           {removable ? (
@@ -114,7 +116,7 @@ export function DocumentCard({ title, names, reading = false, note, onNote, remo
           ) : null}
         </div>
       </header>
-      <div className="mt-2.5">
+      <div className={dense ? 'mt-1.5' : 'mt-2.5'}>
         <FileDrop names={names} compact hint="" busy={reading} onSelect={onSelect} onRemoveName={onRemoveName} />
         {note && onNote ? <FillNote outcome={note} onChange={onNote} /> : null}
       </div>
@@ -146,7 +148,7 @@ type PeopleProps = {
 const plural = (position: string) => (position.endsWith('y') ? `${position.slice(0, -1)}ies` : `${position}s`);
 
 // One compact upload slot of a person's row: an Upload button, or the file as a chip once added.
-function FileSlot({ label, names, busy, onSelect, onRemoveName }: { label: string; names: string[]; busy: boolean; onSelect: (files: File[]) => void; onRemoveName: (index: number) => void }) {
+export function FileSlot({ label, names, busy, onSelect, onRemoveName }: { label: string; names: string[]; busy: boolean; onSelect: (files: File[]) => void; onRemoveName: (index: number) => void }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState('');
   return (

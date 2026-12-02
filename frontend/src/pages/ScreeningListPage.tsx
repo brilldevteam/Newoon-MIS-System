@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Clock3, Eye, FileText, SearchCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Avatar, EmptyRow, Pill, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, tableCellClass, tableHeadClass } from '../components/table/TableParts';
+import { Avatar, EmptyRow, Pill, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, hideBelow, showBelow, tableCellClass, tableHeadClass } from '../components/table/TableParts';
 import { useServerTable } from '../components/table/useServerTable';
 import { listScreeningTable, ScreeningListItem } from '../services/kyc-workflow.service';
 import { kycStatusLabel } from '../utils/kyc-status-labels';
@@ -71,16 +71,16 @@ export function ScreeningListPage() {
               <tr>
                 <SortHeader label="Entity" sortKey="entity" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
                 <SortHeader label="Client / KYC case" sortKey="client" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
-                <th scope="col" className={tableHeadClass}>Identifier</th>
+                <th scope="col" className={`${tableHeadClass} ${hideBelow.lg}`}>Identifier</th>
                 <th scope="col" className={tableHeadClass}>Checks</th>
-                <th scope="col" className={tableHeadClass}>Documents</th>
+                <th scope="col" className={`${tableHeadClass} ${hideBelow.xl}`}>Documents</th>
                 <SortHeader label="Status" sortKey="status" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
                 <th scope="col" className={`${tableHeadClass} text-right`}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {table.loading && !table.rows.length ? (
-                <TableSkeleton columns={columns} />
+                <TableSkeleton columns={columns} hide={['', '', hideBelow.lg, '', hideBelow.xl, '', '']} />
               ) : table.rows.length ? (
                 table.rows.map((record: ScreeningListItem) => (
                   <tr key={record.id} className={`hover:bg-slate-50/70 ${table.loading ? 'opacity-60' : ''}`}>
@@ -89,7 +89,7 @@ export function ScreeningListPage() {
                         <Avatar name={record.entityName} />
                         <div className="min-w-0">
                           <Link className="block truncate font-semibold text-slate-950 hover:text-brand-700" to={`/kyc/${record.kycCase.id}/screening`}>{record.entityName}</Link>
-                          <p className="text-xs text-slate-500">{entityTypeLabels[record.entityType] || record.entityType}</p>
+                          <p className="text-xs text-slate-500">{entityTypeLabels[record.entityType] || record.entityType}<span className={showBelow.lg}>{record.identifier ? ` · ${record.identifier}` : ''}</span></p>
                         </div>
                       </div>
                     </td>
@@ -99,9 +99,9 @@ export function ScreeningListPage() {
                         {record.kycCase.title} | {record.kycCase.service?.name || 'No service'} | {kycStatusLabel(record.kycCase.status)}
                       </p>
                     </td>
-                    <td className={`${tableCellClass} text-slate-600`}>{record.identifier || '-'}</td>
+                    <td className={`${tableCellClass} text-slate-600 ${hideBelow.lg}`}>{record.identifier || '-'}</td>
                     <td className={`${tableCellClass} text-slate-600`}>{record.completedChecks}/{record.totalChecks}</td>
-                    <td className={`${tableCellClass} text-slate-600`}>
+                    <td className={`${tableCellClass} text-slate-600 ${hideBelow.xl}`}>
                       <span className="inline-flex items-center gap-1">
                         <FileText className="h-4 w-4 text-slate-400" />
                         {record.documentCount}

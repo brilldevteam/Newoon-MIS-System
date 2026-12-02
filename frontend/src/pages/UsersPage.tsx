@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth';
 import { hasAnyRole, roleLabels } from '../utils/access-control';
 import { getApiErrorMessage } from '../services/api';
 import { createUser, deleteUser, getUserOptions, listUsersTable, ManagedUser, resetUserPassword, updateUser, UserOptions } from '../services/users.service';
-import { EmptyRow, FilterSelect, IconAction, Pill, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, tableCellClass, tableHeadClass } from '../components/table/TableParts';
+import { EmptyRow, FilterSelect, IconAction, Pill, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, hideBelow, tableCellClass, tableHeadClass } from '../components/table/TableParts';
 import { useServerTable } from '../components/table/useServerTable';
 import { PasswordInput } from '../components/PasswordInput';
 import { passwordPolicyError } from '../utils/password-policy';
@@ -192,7 +192,7 @@ If this person has worked on enquiries or KYC files, the account will not be del
               {isSuper ? <th scope="col" className={tableHeadClass}>Company</th> : null}
               <th scope="col" className={tableHeadClass}>Roles</th>
               <SortHeader label="Status" sortKey="status" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
-              <SortHeader label="Added" sortKey="created" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
+              <SortHeader label="Added" sortKey="created" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} className={hideBelow.md} />
               {canWrite ? <th scope="col" className={`${tableHeadClass} text-right`}><span className="sr-only">Actions</span></th> : null}
             </tr>
           </thead>
@@ -227,7 +227,7 @@ If this person has worked on enquiries or KYC files, the account will not be del
                       ) : <span className="text-xs text-slate-400">No role</span>}
                     </td>
                     <td className={tableCellClass}><Pill tone={status.tone}>{status.label}</Pill></td>
-                    <td className={`${tableCellClass} whitespace-nowrap text-slate-600`}>{formatDate(item.createdAt)}</td>
+                    <td className={`${tableCellClass} whitespace-nowrap text-slate-600 ${hideBelow.md}`}>{formatDate(item.createdAt)}</td>
                     {canWrite ? <td className={tableCellClass}>{actions(item)}</td> : null}
                   </tr>
                 );

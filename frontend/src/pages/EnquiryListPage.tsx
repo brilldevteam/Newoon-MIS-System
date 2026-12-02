@@ -2,7 +2,7 @@ import { Edit3, Eye, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useConfirm } from '../components/ConfirmProvider';
-import { Avatar, EmptyRow, FilterSelect, IconAction, Pill, QuickTabs, SortHeader, TableCard, TableToolbar, TablePager, TableSkeleton, tableCellClass, tableHeadClass } from '../components/table/TableParts';
+import { Avatar, EmptyRow, FilterSelect, IconAction, Pill, QuickTabs, SortHeader, TableCard, TableToolbar, TablePager, TableSkeleton, hideBelow, showBelow, tableCellClass, tableHeadClass } from '../components/table/TableParts';
 import { useServerTable } from '../components/table/useServerTable';
 import { useAuth } from '../hooks/useAuth';
 import { deleteEnquiry, EnquiryRow, listEnquiryTable } from '../services/kyc-workflow.service';
@@ -121,17 +121,17 @@ export function EnquiryListPage() {
             <thead className="bg-slate-50/70">
               <tr>
                 <SortHeader label="Enquiry" sortKey="name" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
-                <th scope="col" className={tableHeadClass}>Primary contact</th>
-                <th scope="col" className={tableHeadClass}>Type</th>
-                <th scope="col" className={tableHeadClass}>Requested services</th>
+                <th scope="col" className={`${tableHeadClass} ${hideBelow.lg}`}>Primary contact</th>
+                <th scope="col" className={`${tableHeadClass} ${hideBelow.xl}`}>Type</th>
+                <th scope="col" className={`${tableHeadClass} ${hideBelow.wide}`}>Requested services</th>
                 <SortHeader label="Status" sortKey="status" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
-                <SortHeader label="Created" sortKey="created" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
+                <SortHeader label="Created" sortKey="created" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} className={hideBelow.md} />
                 <th scope="col" className={`${tableHeadClass} text-right`}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {table.loading && !table.rows.length ? (
-                <TableSkeleton columns={columns} />
+                <TableSkeleton columns={columns} hide={['', hideBelow.lg, hideBelow.xl, hideBelow.wide, '', hideBelow.md, '']} />
               ) : table.rows.length ? (
                 table.rows.map((enquiry) => {
                   const kycCase = enquiry.generatedKycCases?.[0];
@@ -140,18 +140,24 @@ export function EnquiryListPage() {
                       <td className={tableCellClass}>
                         <div className="flex min-w-0 items-center gap-3">
                           <Avatar name={enquiryName(enquiry)} />
-                          <div className="min-w-0">
-                            <Link className="block truncate font-semibold text-slate-950 hover:text-brand-700" to={`/enquiries/${enquiry.id}`}>{enquiryName(enquiry)}</Link>
-                            <p className="text-xs text-slate-500">{enquiry.enquiryCode}</p>
+                          <div className="min-w-0 max-w-[14rem] min-[1250px]:max-w-[16rem] min-[1750px]:max-w-[22rem]">
+                            <Link className="block truncate font-semibold text-slate-950 hover:text-brand-700" to={`/enquiries/${enquiry.id}`} title={enquiryName(enquiry)}>{enquiryName(enquiry)}</Link>
+                            <p className="text-xs text-slate-500">
+                              {enquiry.enquiryCode}
+                              <span className={showBelow.md}> · {formatDate(enquiry.createdAt)}</span>
+                              <span className={showBelow.xl}> · {enquiryTypeLabels[enquiry.enquiryType] || enquiry.enquiryType}</span>
+                            </p>
+                            <p className={`truncate text-xs text-slate-500 ${showBelow.lg}`}>{enquiry.keyContactName || 'Contact not captured'}</p>
+                            <p className={`truncate text-xs text-slate-400 ${showBelow.wide}`} title={enquiry.requestedServices?.join(', ')}>{enquiry.requestedServices?.join(', ') || 'No services selected'}</p>
                           </div>
                         </div>
                       </td>
-                      <td className={tableCellClass}>
+                      <td className={`${tableCellClass} ${hideBelow.lg}`}>
                         <p className="max-w-[14rem] truncate font-medium text-slate-800">{enquiry.keyContactName || 'Contact not captured'}</p>
                         <p className="max-w-[14rem] truncate text-xs text-slate-500">{enquiry.keyContactEmail || 'No email'}</p>
                       </td>
-                      <td className={tableCellClass}><span className="whitespace-nowrap text-slate-600">{enquiryTypeLabels[enquiry.enquiryType] || enquiry.enquiryType}</span></td>
-                      <td className={`${tableCellClass} max-w-xs`}><p className="truncate text-slate-600" title={enquiry.requestedServices?.join(', ')}>{enquiry.requestedServices?.join(', ') || 'Not selected'}</p></td>
+                      <td className={`${tableCellClass} ${hideBelow.xl}`}><span className="whitespace-nowrap text-slate-600">{enquiryTypeLabels[enquiry.enquiryType] || enquiry.enquiryType}</span></td>
+                      <td className={`${tableCellClass} max-w-[12rem] ${hideBelow.wide}`}><p className="truncate text-slate-600" title={enquiry.requestedServices?.join(', ')}>{enquiry.requestedServices?.join(', ') || 'Not selected'}</p></td>
                       <td className={tableCellClass}>
                         {kycCase ? (
                           <>
@@ -162,7 +168,7 @@ export function EnquiryListPage() {
                           <Pill tone={enquiryStatusTone(enquiry.status)}>{enquiryStatusLabels[enquiry.status] || enquiry.status}</Pill>
                         )}
                       </td>
-                      <td className={`${tableCellClass} whitespace-nowrap text-slate-600`}>{formatDate(enquiry.createdAt)}</td>
+                      <td className={`${tableCellClass} whitespace-nowrap text-slate-600 ${hideBelow.md}`}>{formatDate(enquiry.createdAt)}</td>
                       <td className={tableCellClass}>
                         <div className="flex justify-end gap-0.5">
                           <Link to={`/enquiries/${enquiry.id}`} aria-label={`View ${enquiry.enquiryCode}`} title="View" className="inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700"><Eye className="h-4 w-4" /></Link>

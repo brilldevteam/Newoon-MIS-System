@@ -2,7 +2,7 @@ import { Download, Edit3, Eye, FilePlus2, FileText, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useConfirm } from '../components/ConfirmProvider';
-import { Avatar, EmptyRow, IconAction, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, tableCellClass, tableHeadClass } from '../components/table/TableParts';
+import { Avatar, EmptyRow, IconAction, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, hideBelow, showBelow, tableCellClass, tableHeadClass } from '../components/table/TableParts';
 import { useServerTable } from '../components/table/useServerTable';
 import { useAuth } from '../hooks/useAuth';
 import { deleteKycCase, downloadGeneratedKycDocument, generateKycDocument, KycCaseRow, KycCaseStatus, listKycCaseTable } from '../services/kyc-workflow.service';
@@ -137,15 +137,15 @@ export function KycWorkflowPage() {
               <tr>
                 <SortHeader label="Client" sortKey="client" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
                 <SortHeader label="KYC number" sortKey="number" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
-                <th scope="col" className={tableHeadClass}>Service</th>
-                <th scope="col" className={`${tableHeadClass} text-right`}>Documents</th>
+                <th scope="col" className={`${tableHeadClass} ${hideBelow.xl}`}>Service</th>
+                <th scope="col" className={`${tableHeadClass} text-right ${hideBelow.lg}`}>Documents</th>
                 <SortHeader label="Status" sortKey="status" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
                 <th scope="col" className={`${tableHeadClass} text-right`}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {table.loading && !table.rows.length ? (
-                <TableSkeleton columns={columns} />
+                <TableSkeleton columns={columns} hide={['', '', hideBelow.xl, hideBelow.lg, '', '']} />
               ) : table.rows.length ? (
                 table.rows.map((kycCase) => (
                   <tr key={kycCase.id} className={`hover:bg-slate-50/70 ${table.loading ? 'opacity-60' : ''}`}>
@@ -155,12 +155,13 @@ export function KycWorkflowPage() {
                         <div className="min-w-0">
                           <Link className="block truncate font-semibold text-slate-950 hover:text-brand-700" to={`/kyc/${kycCase.id}`}>{kycCase.client.name}</Link>
                           <p className="max-w-[16rem] truncate text-xs text-slate-500" title={kycCase.title}>{kycCase.title}</p>
+                          <p className={`max-w-[16rem] truncate text-xs text-slate-400 ${showBelow.xl}`}>{kycCase.service?.name || 'Not selected'}</p>
                         </div>
                       </div>
                     </td>
                     <td className={`${tableCellClass} whitespace-nowrap font-medium text-slate-800`}>{kycCase.kycNumber || '-'}</td>
-                    <td className={`${tableCellClass} text-slate-600`}>{kycCase.service?.name || 'Not selected'}</td>
-                    <td className={`${tableCellClass} text-right tabular-nums text-slate-600`}>{kycCase._count.legalDocuments}</td>
+                    <td className={`${tableCellClass} text-slate-600 ${hideBelow.xl}`}>{kycCase.service?.name || 'Not selected'}</td>
+                    <td className={`${tableCellClass} text-right tabular-nums text-slate-600 ${hideBelow.lg}`}>{kycCase._count.legalDocuments}</td>
                     <td className={tableCellClass}>
                       <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${kycStatusToneClass(kycCase.status)}`}>{kycStatusLabel(kycCase.status)}</span>
                       {kycStatusOwner(kycCase.status) ? <p className="mt-1 text-[11px] font-medium text-slate-500">Now with: {kycStatusOwner(kycCase.status)}</p> : null}

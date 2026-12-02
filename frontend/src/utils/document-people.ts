@@ -2,18 +2,28 @@ import { identityFill } from './document-fill';
 import { personKeys } from './linked-people';
 import type { EnquiryIdentityReading } from '../services/kyc-workflow.service';
 
-const fields = ['fullName', 'dateOfBirth', 'nationality', 'qidNumber', 'qidExpiry', 'passportNumber', 'passportExpiry', 'ownershipPercentage'] as const;
+// Individuals use the identity and personal fields; an entity (a corporate shareholder / UBO) uses fullName as its legal name
+// plus the company profile fields. Address, telephone and email are shared by both.
+const fields = [
+  'fullName', 'dateOfBirth', 'nationality', 'qidNumber', 'qidExpiry', 'passportNumber', 'passportExpiry', 'ownershipPercentage',
+  'title', 'dualCitizenship', 'address', 'nationalAddressExpiry', 'telephone', 'email', 'pep', 'representedEntity', 'uboPercentage',
+  'crNumber', 'incorporationDate', 'crExpiry', 'country', 'place', 'legalForm', 'shareCapital', 'taxNo', 'poBox', 'website',
+  'nature', 'industry', 'activities', 'financialYearEnd', 'auditor'
+] as const;
+export type PartyField = typeof fields[number];
 // positions: what the person is to the company (Shareholder, Director, Contact Person ...), chosen on the Attachments step.
-export type DocumentPerson = { id: string; files: string[]; row: Partial<Record<typeof fields[number], string>>; positions?: string[]; kinds?: Record<string, 'QID' | 'PASSPORT'> };
+// partyType: an individual or an entity (default individual).
+// kinds: what each copy is: 'QID' / 'PASSPORT' for an individual, the document type for an entity.
+export type DocumentPerson = { id: string; files: string[]; row: Partial<Record<PartyField, string>>; positions?: string[]; kinds?: Record<string, string>; partyType?: 'INDIVIDUAL' | 'ENTITY' };
 
 export function restoreDocumentPeople(value: unknown): DocumentPerson[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 100).flatMap(item => {
     if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.row || typeof item.row !== 'object') return [];
     const row = Object.fromEntries(fields.flatMap(key => typeof item.row[key] === 'string' ? [[key, item.row[key].slice(0, 500)]] : []));
-    const kinds = item.kinds && typeof item.kinds === 'object' ? Object.fromEntries(Object.entries(item.kinds).filter(([, value]) => value === 'QID' || value === 'PASSPORT').slice(0, 20)) as Record<string, 'QID' | 'PASSPORT'> : undefined;
+    const kinds = item.kinds && typeof item.kinds === 'object' ? Object.fromEntries(Object.entries(item.kinds).filter(([, value]) => typeof value === 'string' && Boolean(value)).map(([name, value]) => [name, String(value).slice(0, 80)]).slice(0, 40)) as Record<string, string> : undefined;
     const positions = Array.isArray(item.positions) ? item.positions.filter((value: unknown): value is string => typeof value === 'string' && Boolean(value.trim())).map((value: string) => value.slice(0, 80)).slice(0, 20) : [];
-    return [{ id: item.id.slice(0, 100), files: Array.isArray(item.files) ? item.files.filter((file: unknown): file is string => typeof file === 'string').slice(0, 20) : [], row, ...(positions.length ? { positions } : {}), ...(kinds ? { kinds } : {}) }];
+    return [{ id: item.id.slice(0, 100), files: Array.isArray(item.files) ? item.files.filter((file: unknown): file is string => typeof file === 'string').slice(0, 40) : [], row, ...(positions.length ? { positions } : {}), ...(kinds ? { kinds } : {}), ...(item.partyType === 'ENTITY' ? { partyType: 'ENTITY' as const } : {}) }];
   });
 }
 

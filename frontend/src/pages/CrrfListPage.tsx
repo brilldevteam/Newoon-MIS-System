@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, Eye, FileSpreadsheet } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Avatar, EmptyRow, FilterSelect, Pill, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, tableCellClass, tableHeadClass } from '../components/table/TableParts';
+import { Avatar, EmptyRow, FilterSelect, Pill, QuickTabs, SortHeader, TableCard, TablePager, TableSkeleton, TableToolbar, hideBelow, showBelow, tableCellClass, tableHeadClass } from '../components/table/TableParts';
 import { useServerTable } from '../components/table/useServerTable';
 import { CrrfRiskRating, listCrrfTable } from '../services/kyc-workflow.service';
 import { kycStatusLabel } from '../utils/kyc-status-labels';
@@ -74,16 +74,16 @@ export function CrrfListPage() {
             <thead className="bg-slate-50/70">
               <tr>
                 <SortHeader label="Client" sortKey="client" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
-                <th scope="col" className={tableHeadClass}>CR number</th>
+                <th scope="col" className={`${tableHeadClass} ${hideBelow.lg}`}>CR number</th>
                 <SortHeader label="KYC case" sortKey="case" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
                 <SortHeader label="Risk rating" sortKey="risk" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
-                <SortHeader label="Documents" sortKey="documents" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} />
+                <SortHeader label="Documents" sortKey="documents" sort={table.params.sort} dir={table.params.dir} onSort={table.toggleSort} className={hideBelow.xl} />
                 <th scope="col" className={`${tableHeadClass} text-right`}><span className="sr-only">Actions</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {table.loading && !table.rows.length ? (
-                <TableSkeleton columns={columns} />
+                <TableSkeleton columns={columns} hide={['', hideBelow.lg, '', '', hideBelow.xl, '']} />
               ) : table.rows.length ? (
                 table.rows.map((record) => (
                   <tr key={record.id} className={`hover:bg-slate-50/70 ${table.loading ? 'opacity-60' : ''}`}>
@@ -92,11 +92,11 @@ export function CrrfListPage() {
                         <Avatar name={record.clientInfo.clientName} />
                         <div className="min-w-0">
                           <Link className="block truncate font-semibold text-slate-950 hover:text-brand-700" to={`/kyc/${record.kycCaseId}/crrf`}>{record.clientInfo.clientName}</Link>
-                          <p className="text-xs text-slate-500">{record.clientInfo.clientCode || '-'}</p>
+                          <p className="text-xs text-slate-500">{record.clientInfo.clientCode || '-'}<span className={showBelow.lg}> · CR {record.clientInfo.crNumber || '-'}</span></p>
                         </div>
                       </div>
                     </td>
-                    <td className={`${tableCellClass} text-slate-600`}>{record.clientInfo.crNumber || '-'}</td>
+                    <td className={`${tableCellClass} text-slate-600 ${hideBelow.lg}`}>{record.clientInfo.crNumber || '-'}</td>
                     <td className={tableCellClass}>
                       <p className="max-w-[18rem] truncate font-medium text-slate-700">{record.clientInfo.caseTitle}</p>
                       <p className="text-xs text-slate-500">{record.clientInfo.serviceName || 'No service'} | {kycStatusLabel(record.kycCase.status)}</p>
@@ -104,7 +104,7 @@ export function CrrfListPage() {
                     <td className={tableCellClass}>
                       <Pill tone={riskTone(record.riskRating)}>{record.riskRating ? riskLabels[record.riskRating] : 'Not selected'}</Pill>
                     </td>
-                    <td className={`${tableCellClass} text-slate-600`}>{record.documentCount}</td>
+                    <td className={`${tableCellClass} text-slate-600 ${hideBelow.xl}`}>{record.documentCount}</td>
                     <td className={tableCellClass}>
                       <div className="flex justify-end gap-0.5">
                         <Link
