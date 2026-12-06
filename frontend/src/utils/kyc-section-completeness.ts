@@ -13,6 +13,8 @@ const filled = (value: unknown): boolean => {
 };
 // "Other" selections carry their text in a sibling "...Other" field.
 const choice = (data: Rec, key: string) => filled(data[key]) || filled(data[`${key}Other`]);
+// An expiry date only applies to a real ID number. Text such as "Not Qatar resident" or "N/A" typed in the QID box has no digits.
+const hasId = (value: unknown) => /\d/.test(String(value ?? ''));
 const phone = (value: unknown) => String(value || '').replace(/\D/g, '').length >= 7;
 const email = (value: unknown) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim());
 const who = (row: Rec, index: number, kind: string) => (String(row.fullName || '').trim() ? `${kind} "${String(row.fullName).trim()}"` : `${kind} ${index + 1}`);
@@ -51,9 +53,9 @@ export function kycSectionMissing(form: Rec, section: string): string[] {
         !filled(row.fullName) && 'full name',
         !filled(row.position) && 'position',
         !filled(row.nationality) && !filled(row.nationalityAndAddress) && 'nationality',
-        !filled(row.identityNumber) && !filled(row.qidNumber) && !filled(row.passportNumber) && 'QID or passport number',
-        filled(row.qidNumber) && !filled(row.qidExpiry) && 'QID expiry date',
-        filled(row.passportNumber) && !filled(row.passportExpiry) && 'passport expiry date'
+        !filled(row.identityNumber) && !hasId(row.qidNumber) && !filled(row.passportNumber) && 'QID or passport number',
+        hasId(row.qidNumber) && !filled(row.qidExpiry) && 'QID expiry date',
+        hasId(row.passportNumber) && !filled(row.passportExpiry) && 'passport expiry date'
       ].filter(Boolean);
       if (missing.length) lines.push(`${who(row, index, 'Person')}: ${missing.join(', ')}`);
     });
@@ -70,10 +72,10 @@ export function kycSectionMissing(form: Rec, section: string): string[] {
       const missing = [
         !filled(row.fullName) && 'full name',
         !filled(row.nationality) && (corporate ? 'country' : 'nationality'),
-        !filled(row.identityNumber) && !filled(row.qidNumber) && !filled(row.passportNumber) && (corporate ? 'CR number' : 'QID or passport number'),
+        !filled(row.identityNumber) && !hasId(row.qidNumber) && !filled(row.passportNumber) && (corporate ? 'CR number' : 'QID or passport number'),
         !filled(row.shareholderPercentage ?? row.ownershipPercentage) && 'shareholder %',
-        !corporate && filled(row.qidNumber) && !filled(row.qidExpiry) && 'QID expiry date',
-        !corporate && filled(row.passportNumber) && !filled(row.passportExpiry) && 'passport expiry date'
+        !corporate && hasId(row.qidNumber) && !filled(row.qidExpiry) && 'QID expiry date',
+        !corporate && hasId(row.passportNumber) && !filled(row.passportExpiry) && 'passport expiry date'
       ].filter(Boolean);
       if (missing.length) lines.push(`${who(row, index, 'Shareholder')}: ${missing.join(', ')}`);
     });
@@ -94,8 +96,8 @@ export function kycSectionMissing(form: Rec, section: string): string[] {
     return [
       !filled(e.fullName) && 'Full name',
       !choice(e, 'position') && 'Position / Job title',
-      filled(e.qidNumber) && !filled(e.qidExpiry) && 'QID expiry date',
-      filled(e.passportNumber) && !filled(e.passportExpiry) && 'Passport expiry date',
+      hasId(e.qidNumber) && !filled(e.qidExpiry) && 'QID expiry date',
+      hasId(e.passportNumber) && !filled(e.passportExpiry) && 'Passport expiry date',
       !phone(e.mobileNumber) && 'Mobile Number',
       !email(e.email) && 'Email (a valid address)'
     ].filter(Boolean) as string[];

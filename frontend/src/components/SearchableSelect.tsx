@@ -35,12 +35,24 @@ function optionsWithOther(options: string[], allowOther?: boolean) {
   return [...baseOptions.filter((option) => option !== 'Other'), 'Other'];
 }
 
+// A value listed twice ("India" and "INDIA", or a country picked from the menu after it was read from a document)
+// shows once, keeping the first spelling.
+function uniqueValues(values: string[]) {
+  const seen = new Set<string>();
+  return values.filter((item) => {
+    const key = item.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 export function listValue(value: unknown) {
   if (Array.isArray(value)) {
-    return value.filter(Boolean).map(String);
+    return uniqueValues(value.filter(Boolean).map(String));
   }
 
-  return value ? [String(value)] : [];
+  return value ? uniqueValues([String(value)]) : [];
 }
 
 // Multi-value text fields (nationality) may be stored as "Qatar, India"; returns them as a list.
@@ -271,8 +283,9 @@ export function SearchableMultiSelect({
   }, [open]);
 
   function toggle(option: string) {
-    const nextValues = selectedValues.includes(option)
-      ? selectedValues.filter((item) => item !== option)
+    const same = (item: string) => item.trim().toLowerCase() === option.trim().toLowerCase();
+    const nextValues = selectedValues.some(same)
+      ? selectedValues.filter((item) => !same(item))
       : [...selectedValues, option];
     onChange(nextValues);
     if (option !== 'Other') return;
@@ -352,7 +365,7 @@ export function SearchableMultiSelect({
               <div className="overflow-y-auto p-2" style={{ maxHeight: menuStyle.maxHeight }}>
                 {filteredOptions.length ? (
                   filteredOptions.map((option) => {
-                    const selected = selectedValues.includes(option);
+                    const selected = selectedValues.some((item) => item.trim().toLowerCase() === option.trim().toLowerCase());
                     return (
                       <button
                         key={option}

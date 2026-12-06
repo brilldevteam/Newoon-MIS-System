@@ -1963,7 +1963,7 @@ export function KycFormEditorPage() {
               {activeSection === 'sectionG' ? <SectionGDeclarationForm data={form.sectionG} onChange={(value) => setSection('sectionG', value)} people={kycPeople.read(form)} /> : null}
               {activeSection === 'sectionH' ? <SectionHInternalReviewForm mode={sectionHMode} data={form.sectionH || {}} onChange={(value) => setSection('sectionH', value)} /> : null}
             </fieldset>
-            <KycSectionFooter sections={visibleSections} active={activeSection} missing={kycSectionMissing(form, activeSection)} onGo={(key) => { setActiveSection(key); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+            <KycSectionFooter sections={visibleSections} active={activeSection} missing={kycSectionMissing(form, activeSection)} onGo={(key) => { if (canEditVisibleForm && !saving) void saveDraft(); setActiveSection(key); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
           </section>
           <LiveDocumentPreviewPanel form={{ ...form, sectionB: { ...form.sectionB, totalOwnershipPercentage: totalOwnership } }} />
         </div>
@@ -3366,7 +3366,7 @@ function missingRowFields(row: Row, fields: DynamicField[]) {
     .filter(([key, label]) => /\*\s*$/.test(label || '') && !rowText(row[key]) && !((key === 'qidNumber' || key === 'passportNumber') && hasIdentity))
     .map(([, label]) => labelText(label))
     // An expiry date is needed for every ID number entered.
-    .concat(rowText(row.qidNumber) && !rowText(row.qidExpiry) ? ['QID expiry date'] : [], rowText(row.passportNumber) && !rowText(row.passportExpiry) ? ['Passport expiry date'] : []);
+    .concat(/\d/.test(rowText(row.qidNumber)) && !rowText(row.qidExpiry) ? ['QID expiry date'] : [], /\d/.test(rowText(row.passportNumber)) && !rowText(row.passportExpiry) ? ['Passport expiry date'] : []);
 }
 
 // One person at a time is open; the others are a one-line summary, so the section stays short however many people it has.
