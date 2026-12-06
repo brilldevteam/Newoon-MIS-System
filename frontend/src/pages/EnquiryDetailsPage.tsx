@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Building2, CheckCircle2, CircleDashed, ClipboardCheck, Clock, Download, Edit3, Eye, FilePlus2, FileText, MessageSquare, Send, UserRound, Users } from 'lucide-react';
 import { ComponentType, FormEvent, ReactNode, useEffect, useState } from 'react';
 import { PreliminaryKycDocument } from '../components/PreliminaryKycDocument';
+import { AttachmentDownloadButton } from '../components/AttachmentDownloadButton';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   addEnquiryComment,
@@ -169,6 +170,7 @@ export function EnquiryDetailsPage() {
       await downloadEnquiryAttachment(enquiry.id, attachment);
     } catch (requestError: any) {
       setError(requestError.response?.data?.message || 'Unable to download enquiry attachment.');
+      throw requestError;
     }
   }
 
@@ -190,6 +192,7 @@ export function EnquiryDetailsPage() {
       await downloadEnquiryAttachmentGroup(enquiry.id, documentType);
     } catch (requestError: any) {
       setError(requestError.response?.data?.message || 'Unable to download all files for this attachment group.');
+      throw requestError;
     }
   }
 
@@ -359,10 +362,7 @@ export function EnquiryDetailsPage() {
                         <span className="min-w-0 break-words">{group.documentType}</span>
                       </p>
                       {group.items.length ? (
-                        <button type="button" onClick={() => saveAttachmentGroup(group.documentType, group.items)} disabled={!downloadableCount} className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50">
-                          <Download className="h-3.5 w-3.5" />
-                          {downloadableCount > 1 ? 'Download ZIP' : 'Download'}
-                        </button>
+                        <AttachmentDownloadButton onDownload={() => saveAttachmentGroup(group.documentType, group.items)} disabled={!downloadableCount} label={`Download ${group.documentType}`} zip={downloadableCount > 1} />
                       ) : <span className="shrink-0 text-xs text-slate-400">Not provided</span>}
                     </div>
                     {group.items.length ? (
@@ -386,7 +386,7 @@ export function EnquiryDetailsPage() {
                             </div>
                             <div className="flex shrink-0 gap-1.5">
                               <button type="button" onClick={() => openAttachment(attachment)} disabled={!attachment.storagePath} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50" title={attachment.storagePath ? 'View' : 'File unavailable'} aria-label={`View ${attachment.fileName}`}><Eye className="h-4 w-4" /></button>
-                              <button type="button" onClick={() => saveAttachment(attachment)} disabled={!attachment.storagePath} className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50" title={attachment.storagePath ? 'Download' : 'File unavailable'} aria-label={`Download ${attachment.fileName}`}><Download className="h-4 w-4" /></button>
+                              <AttachmentDownloadButton onDownload={() => saveAttachment(attachment)} disabled={!attachment.storagePath} label={`Download ${attachment.fileName}`} iconOnly />
                             </div>
                           </li>
                         ))}

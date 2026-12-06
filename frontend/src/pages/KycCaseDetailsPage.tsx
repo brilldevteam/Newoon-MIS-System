@@ -6,6 +6,7 @@ import { canSubmitToDmlro, KycCaseGuide } from '../components/KycCaseGuide';
 import { safeCommentHtml } from '../components/RichTextEditor';
 import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../components/ToastProvider';
+import { AttachmentDownloadButton } from '../components/AttachmentDownloadButton';
 import { personOfFile } from '../utils/person-copies';
 import { getApiErrorMessage } from '../services/api';
 import {
@@ -144,6 +145,7 @@ export function KycCaseDetailsPage() {
       await downloadLegalDocument(id, document);
     } catch (requestError: any) {
       setDocumentError(requestError.response?.data?.message || 'Unable to download uploaded document.');
+      throw requestError;
     }
   }
 
@@ -165,6 +167,7 @@ export function KycCaseDetailsPage() {
       await downloadLegalDocumentGroup(id, documentType);
     } catch (requestError: any) {
       setDocumentError(requestError.response?.data?.message || 'Unable to download this document group.');
+      throw requestError;
     }
   }
 
@@ -506,15 +509,7 @@ export function KycCaseDetailsPage() {
                           <span className="min-w-0 break-words">{group.documentType}</span>
                           <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600">{group.items.length}</span>
                         </p>
-                        <button
-                          type="button"
-                          onClick={() => saveDocumentGroup(group.documentType, group.items)}
-                          disabled={!downloadableCount}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          {downloadableCount > 1 ? 'Download ZIP' : 'Download'}
-                        </button>
+                        <AttachmentDownloadButton onDownload={() => saveDocumentGroup(group.documentType, group.items)} disabled={!downloadableCount} label={`Download ${group.documentType}`} zip={downloadableCount > 1} />
                       </div>
                       <ul className="mt-2 space-y-1.5 pl-6">
                         {group.items.map((document) => (
@@ -546,16 +541,7 @@ export function KycCaseDetailsPage() {
                               >
                                 <Eye className="h-4 w-4" />
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => saveDocument(document)}
-                                disabled={!document.storagePath}
-                                title="Download document"
-                                aria-label={`Download ${document.fileName}`}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-                              >
-                                <Download className="h-4 w-4" />
-                              </button>
+                              <AttachmentDownloadButton onDownload={() => saveDocument(document)} disabled={!document.storagePath} label={`Download ${document.fileName}`} iconOnly />
                               {canUploadDocuments ? (
                                 <label
                                   title={document.storagePath ? 'Upload more files' : 'Upload missing file'}
