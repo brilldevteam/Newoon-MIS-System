@@ -115,6 +115,11 @@ const companyProfileFields = [
   ['companyAddress', 'registeredOfficeAddress', 'Registered Office Address', 'textarea'],
   ['companyShareCapital', 'shareCapital', 'Share Capital', 'text'],
   ['companyTaxNo', 'taxIdentificationNo', 'Tax Card No (TIN)', 'text'],
+  ['companyTaxExpiry', 'taxExpiryDate', 'Tax Card Expiry Date', 'date'],
+  ['companyComputerCardNo', 'computerCardNo', 'Computer Card Number', 'text'],
+  ['companyComputerCardExpiry', 'computerCardExpiryDate', 'Computer Card Expiry Date', 'date'],
+  ['companyCommercialLicenseNo', 'commercialLicenseNo', 'Commercial License Number', 'text'],
+  ['companyCommercialLicenseExpiry', 'commercialLicenseExpiryDate', 'Commercial License Expiry Date', 'date'],
   ['companyPoBox', 'poBox', 'PO Box Number', 'text'],
   ['companyTelephone', 'telephone', 'Telephone', 'text'],
   ['companyEmail', 'email', 'Email', 'text'],
@@ -122,7 +127,7 @@ const companyProfileFields = [
   ['companyNature', 'businessNature', 'Main Purpose / Nature of Business', 'textarea'],
   ['companyIndustry', 'relatedIndustry', 'Related Industry', 'text'],
   ['companyActivities', 'licenseActivities', 'License Activities', 'textarea'],
-  ['companyFinancialYearEnd', 'financialYearEnd', 'Financial Year End', 'text'],
+  ['companyFinancialYearEnd', 'financialYearEnd', 'Financial Year End', 'date'],
   ['companyAuditor', 'approvedAuditor', 'Approved Auditor Name', 'text']
 ] as const;
 type CompanyProfileKey = (typeof companyProfileFields)[number][0];
@@ -468,7 +473,13 @@ export function AddEnquiryPage() {
   const previousEnquiryType = useRef<EnquiryType | null>(null);
   const [documentPeople, setDocumentPeople] = useState<DocumentPerson[]>([]);
   // Which uploaded document each Entity profile value was read from, by form key.
-  const [profileSources, setProfileSources] = useState<Record<string, string>>({});
+  const [profileSources, setProfileSourcesState] = useState<Record<string, string>>({});
+  const profileSourcesRef = useRef<Record<string, string>>({});
+  function setProfileSources(update: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) {
+    const next = typeof update === 'function' ? update(profileSourcesRef.current) : update;
+    profileSourcesRef.current = next;
+    setProfileSourcesState(next);
+  }
   const createdIdRef = useRef<string | null>(null);
   const [duplicate, setDuplicate] = useState<EnquiryDuplicate | null>(null);
   const [error, setError] = useState('');
@@ -609,6 +620,9 @@ export function AddEnquiryPage() {
       const change = { ...Object.fromEntries(PERSON_FIELDS.map(field => [field, ''])), identityNumber: String(('identityNumber' in source.row ? source.row.identityNumber : '') || ''), ...personDetails(source.row) };
       const next = enquiryPeople.write(current, slot, change);
       if (slot === 'contact') {
+        next.keyContactEmail = String(source.row.email || '').trim();
+        next.keyContactPhone = String(source.row.telephone || ('mobileNumber' in source.row ? source.row.mobileNumber : '') || '').trim();
+        next.keyContactPhoneCountry = inferPhoneCountry(next.keyContactPhone);
         next.keyContactIdentityTypes = identityTypeOptions.filter(type => type === 'QID' ? Boolean(next.keyContactQidNumber) : Boolean(next.keyContactPassportNumber));
         // The person's positions (chosen on the Attachments step, or on their ownership / management row) fill the position.
         const chosen = sourceSlot.startsWith('document:')
@@ -722,6 +736,11 @@ export function AddEnquiryPage() {
   }, [form.enquiryType, duplicateName, form.clientId, id]);
 
   function buildPayload(completed: boolean): EnquiryPayload {
+    const contactKeys = personKeys({ qidNumber: form.keyContactQidNumber, passportNumber: form.keyContactPassportNumber });
+    const contactPerson = availableDocumentPeople.find(person => person.partyType !== 'ENTITY' && (
+      personKeys(person.row).some(key => contactKeys.includes(key)) ||
+      (person.positions?.includes(CONTACT_PERSON) && person.row.fullName?.trim().toLowerCase() === form.keyContactName.trim().toLowerCase())
+    ));
     const keyContactDetails =
       form.enquiryType === 'CURRENT_CLIENT_NEW_SERVICES'
         ? {}
@@ -732,6 +751,9 @@ export function AddEnquiryPage() {
             keyContactIdentityTypes: form.keyContactIdentityTypes,
             keyContactPassportNumber: form.keyContactPassportNumber,
             keyContactPassportExpiryDate: form.keyContactPassportExpiryDate,
+            keyContactAdditionalPassportNumber: contactPerson?.row.additionalPassportNumber || '',
+            keyContactAdditionalPassportExpiry: contactPerson?.row.additionalPassportExpiry || '',
+            keyContactAdditionalPassportNationality: contactPerson?.row.additionalPassportNationality || '',
             keyContactQidNumber: form.keyContactQidNumber,
             keyContactQidExpiryDate: form.keyContactQidExpiryDate
           };
@@ -763,6 +785,9 @@ export function AddEnquiryPage() {
                 nationality: nationalityText(form.keyContactNationality, form.keyContactNationalityOther),
                 passportNumber: form.keyContactPassportNumber,
                 passportExpiryDate: form.keyContactPassportExpiryDate,
+                additionalPassportNumber: contactPerson?.row.additionalPassportNumber || '',
+                additionalPassportExpiry: contactPerson?.row.additionalPassportExpiry || '',
+                additionalPassportNationality: contactPerson?.row.additionalPassportNationality || '',
                 qidNumber: form.keyContactQidNumber,
                 qidExpiryDate: form.keyContactQidExpiryDate,
                 mobileNumber: form.keyContactPhone,
@@ -1077,8 +1102,6 @@ export function AddEnquiryPage() {
   async function readAttachment(documentType: string, files: File[]): Promise<FillOutcome | null> {
     if (formRef.current.enquiryType === 'CURRENT_CLIENT_NEW_SERVICES') return null;
     if (/signature|stamp|screening|crrf/i.test(documentType)) return null;
-    // The Arabic CR copy is only kept with the enquiry; it is not read.
-    if (documentType === 'Commercial Registration Extract (Arabic)') return null;
     extractionPending.current += 1;
     const task = extractionQueue.current.then(async (): Promise<FillOutcome> => {
       const notes: string[] = [];
@@ -1086,10 +1109,10 @@ export function AddEnquiryPage() {
       for (const file of files) {
         if (validateIntakeFile(file)) { warning = true; notes.push(`${file.name}: added; enter its details manually.`); continue; }
         try {
-          const companyDocument = /Commercial Registration|Public CR|Corporate Documents - Company|Entity Card|Certificate of Incorporation|Articles of Association|Tax Card|CR of legal entity parties/i.test(documentType);
+          const companyDocument = /Commercial Registration|Commercial License|Public CR|Corporate Documents - Company|Entity Card|Certificate of Incorporation|Articles of Association|Tax Card|CR of legal entity parties/i.test(documentType);
           let reading = documentReadings.current.get(file);
           if (!reading) {
-            reading = await readIntakeDocument(file, companyDocument ? 'COMPANY' : 'AUTO', readEnquiryCompanyDocument, readEnquiryIdentityDocument);
+            reading = await readIntakeDocument(file, companyDocument ? 'COMPANY' : 'AUTO', file => readEnquiryCompanyDocument(file, enquiryDocumentTypes.includes(documentType) && companyDocument ? documentType : undefined), readEnquiryIdentityDocument);
             documentReadings.current.set(file, reading);
           }
           if (reading.kind === 'IDENTITY') {
@@ -1117,6 +1140,11 @@ export function AddEnquiryPage() {
               { field: 'registeredOfficeAddress', key: 'companyAddress', label: 'Registered office address' },
               { field: 'shareCapital', key: 'companyShareCapital', label: 'Share capital' },
               { field: 'taxIdentificationNo', key: 'companyTaxNo', label: 'Tax card no' },
+              { field: 'taxExpiryDate', key: 'companyTaxExpiry', label: 'Tax card expiry' },
+              { field: 'computerCardNo', key: 'companyComputerCardNo', label: 'Computer card no' },
+              { field: 'computerCardExpiryDate', key: 'companyComputerCardExpiry', label: 'Computer card expiry' },
+              { field: 'commercialLicenseNo', key: 'companyCommercialLicenseNo', label: 'Commercial license no' },
+              { field: 'commercialLicenseExpiryDate', key: 'companyCommercialLicenseExpiry', label: 'Commercial license expiry' },
               { field: 'licenseActivities', key: 'companyActivities', label: 'License activities' },
               { field: 'countryOfIncorporation', key: 'headOfficeCountry', label: 'Head office country', options: countryOptions }
             ],
@@ -1146,6 +1174,11 @@ export function AddEnquiryPage() {
             }
           }
           if (outcome.application) {
+            const authoritative = documentType === 'Tax Card' ? ['companyTaxNo', 'companyTaxExpiry']
+              : documentType === 'Entity Card / Computer Card' ? ['companyComputerCardNo', 'companyComputerCardExpiry']
+              : documentType === 'Commercial License' ? ['companyCommercialLicenseNo', 'companyCommercialLicenseExpiry'] : [];
+            // The dedicated card may replace an earlier extracted guess, but not a manually edited value.
+            for (const field of outcome.application.fields) if (authoritative.includes(field.key) && profileSourcesRef.current[field.key] && field.value) field.selected = true;
             // Corporate shareholder copies must not populate the applicant company's own details.
             if (documentType === 'CR of legal entity parties' && outcome.application.kind === 'COMPANY') outcome.application.fields = [];
             await applyIntake(outcome.application);
@@ -1164,7 +1197,6 @@ export function AddEnquiryPage() {
   // ---- People on the Attachments step: each person's QID / passport and their positions ----
   // Writes a person's positions to the form: ownership and management rows (proposed company) and the key contact.
   function placeDocumentPerson(person: DocumentPerson, positions: string[], before?: DocumentPerson) {
-    if (person.partyType === 'ENTITY') return;
     setForm((current) => {
       let next = current;
       if (current.enquiryType === 'PROPOSED_COMPANY') {
@@ -1184,12 +1216,15 @@ export function AddEnquiryPage() {
         const sameKey = personKeys(person.row).some((key) => keys.includes(key));
         if (!next.keyContactName.trim() || sameName || sameKey) {
           const patch: Record<string, unknown> = {};
-          const set = (key: string, value: string | undefined, existing: string) => { if (value && !existing.trim()) patch[key] = value; };
-          set('fullName', person.row.fullName, next.keyContactName);
-          set('qidNumber', person.row.qidNumber, next.keyContactQidNumber);
-          set('qidExpiry', person.row.qidExpiry, next.keyContactQidExpiryDate);
-          set('passportNumber', person.row.passportNumber, next.keyContactPassportNumber);
-          set('passportExpiry', person.row.passportExpiry, next.keyContactPassportExpiryDate);
+            const set = (key: PartyField, value: string | undefined, existing: string) => { if (value && (!existing.trim() || (before && existing.trim() === (before.row[key] || '').trim()))) patch[key] = value; };
+            set('fullName', person.row.fullName, next.keyContactName);
+            set('qidNumber', person.row.qidNumber, next.keyContactQidNumber);
+            set('qidExpiry', person.row.qidExpiry, next.keyContactQidExpiryDate);
+            set('passportNumber', person.row.passportNumber, next.keyContactPassportNumber);
+            set('passportExpiry', person.row.passportExpiry, next.keyContactPassportExpiryDate);
+            if (person.row.email && (!next.keyContactEmail.trim() || (before && next.keyContactEmail.trim() === (before.row.email || '').trim()))) next = { ...next, keyContactEmail: person.row.email.trim() };
+            const phoneIsOnlyCode = countryDialOptions.some(country => country.dialCode === next.keyContactPhone.trim());
+            if (person.row.telephone && (!next.keyContactPhone.trim() || phoneIsOnlyCode || (before && next.keyContactPhone.trim() === (before.row.telephone || '').trim()))) next = { ...next, keyContactPhone: person.row.telephone.trim(), keyContactPhoneCountry: inferPhoneCountry(person.row.telephone) };
           if (!next.keyContactPosition.trim() && !next.keyContactPositionOther.trim()) next = { ...next, ...contactPositionPatch(positions) };
           if (person.row.nationality && !next.keyContactNationality.length) patch.nationality = [matchOption(person.row.nationality, countryOptions) || person.row.nationality];
           if (Object.keys(patch).length) next = enquiryPeople.write(next, 'contact', patch);
@@ -1214,7 +1249,7 @@ export function AddEnquiryPage() {
   function setPartyField(personId: string, key: PartyField, value: string) {
     const before = documentPeopleRef.current.find((person) => person.id === personId);
     if (!before) return;
-    const next = updateDocumentPeople((current) => current.map((person) => person.id === personId ? { ...person, row: { ...person.row, [key]: value } } : person)).find((person) => person.id === personId);
+    const next = updateDocumentPeople((current) => current.map((person) => person.id === personId ? { ...person, row: { ...person.row, [key]: value }, manualFields: [...new Set([...(person.manualFields || []), key])] } : person)).find((person) => person.id === personId);
     if (next?.positions?.length) placeDocumentPerson(next, next.positions, before);
   }
 
@@ -1225,22 +1260,25 @@ export function AddEnquiryPage() {
     setAttachments((current) => setAttachmentFilesByType(current, PEOPLE_DOCUMENT, fresh));
     setPeopleReadingId(`${personId}:${documentType}`);
     extractionPending.current += 1;
-    const readable = documentType !== 'Commercial Registration Extract (Arabic)' && /Commercial Registration|Public CR|Entity Card|Certificate of Incorporation|Articles of Association|Tax Card/i.test(documentType);
+    const readable = /Commercial Registration|Commercial License|Public CR|Entity Card|Certificate of Incorporation|Articles of Association|Tax Card/i.test(documentType);
     const task = extractionQueue.current.then(async () => {
       const notes: string[] = [];
       let warning = false;
       for (const file of fresh) {
+        const before = documentPeopleRef.current.find(person => person.id === personId);
         let fill: Partial<Record<PartyField, string>> = {};
         if (readable && !validateIntakeFile(file)) {
           try {
             let reading = documentReadings.current.get(file);
-            if (!reading) { reading = await readIntakeDocument(file, 'COMPANY', readEnquiryCompanyDocument, readEnquiryIdentityDocument); documentReadings.current.set(file, reading); }
+            if (!reading) { reading = await readIntakeDocument(file, 'COMPANY', file => readEnquiryCompanyDocument(file, documentType), readEnquiryIdentityDocument); documentReadings.current.set(file, reading); }
             if (reading.kind === 'COMPANY') {
               const company = reading.data.company;
               const map: Array<[keyof typeof company, PartyField]> = [
                 ['legalName', 'fullName'], ['commercialRegistrationNo', 'crNumber'], ['dateOfIncorporation', 'incorporationDate'], ['crExpiryDate', 'crExpiry'],
                 ['countryOfIncorporation', 'country'], ['placeOfIncorporation', 'place'], ['legalForm', 'legalForm'], ['registeredOfficeAddress', 'address'],
-                ['shareCapital', 'shareCapital'], ['taxIdentificationNo', 'taxNo'], ['licenseActivities', 'activities']
+                ['shareCapital', 'shareCapital'], ['taxIdentificationNo', 'taxNo'], ['licenseActivities', 'activities'],
+                ['taxExpiryDate', 'taxExpiryDate'], ['computerCardNo', 'computerCardNo'], ['computerCardExpiryDate', 'computerCardExpiryDate'],
+                ['commercialLicenseNo', 'commercialLicenseNo'], ['commercialLicenseExpiryDate', 'commercialLicenseExpiryDate']
               ];
               for (const [from, to] of map) {
                 const value = (company[from] || '').trim();
@@ -1249,12 +1287,20 @@ export function AddEnquiryPage() {
             }
           } catch { fill = {}; }
         }
-        updateDocumentPeople((current) => current.map((person) => person.id !== personId ? person : {
-          ...person,
-          files: [...new Set([...person.files, file.name])],
-          kinds: { ...(person.kinds || {}), [file.name]: documentType },
-          row: { ...fill, ...Object.fromEntries(Object.entries(person.row).filter(([, value]) => Boolean(value))) }
+        updateDocumentPeople((current) => current.map((person) => {
+          if (person.id !== personId) return person;
+          const row = { ...person.row };
+          const readValues = { ...person.readValues };
+          const authoritative = documentType === 'Tax Card' ? ['taxNo', 'taxExpiryDate'] : documentType === 'Entity Card / Computer Card' ? ['computerCardNo', 'computerCardExpiryDate'] : documentType === 'Commercial License' ? ['commercialLicenseNo', 'commercialLicenseExpiryDate'] : [];
+          for (const [key, value] of Object.entries(fill) as Array<[PartyField, string]>) {
+            if (!person.manualFields?.includes(key) && (!row[key] || (authoritative.includes(key) && row[key] === readValues[key]))) {
+              row[key] = value; readValues[key] = value;
+            }
+          }
+          return { ...person, files: [...new Set([...person.files, file.name])], kinds: { ...(person.kinds || {}), [file.name]: documentType }, row, readValues };
         }));
+        const updated = documentPeopleRef.current.find(person => person.id === personId);
+        if (updated?.positions?.length) placeDocumentPerson(updated, updated.positions, before);
         if (!readable) notes.push(`${file.name}: added.`);
         else if (Object.keys(fill).length) notes.push(`${file.name}: ${Object.keys(fill).length} details read into the entity profile.`);
         else { warning = true; notes.push(`${file.name}: added; enter the details manually.`); }
@@ -1282,7 +1328,8 @@ export function AddEnquiryPage() {
   }
 
   // A copy uploaded to a person's QID or passport slot is read into that person.
-  async function addPersonFiles(personId: string, kind: 'QID' | 'PASSPORT', files: File[]) {
+  async function addPersonFiles(personId: string, kind: 'QID' | 'PASSPORT' | 'ADDITIONAL_PASSPORT', files: File[]) {
+    const before = documentPeopleRef.current.find(person => person.id === personId);
     const fresh = files.filter((file) => !documentPeopleRef.current.some((person) => person.files.includes(file.name)));
     if (!fresh.length) { setPeopleNote({ tone: 'warn', text: 'These files are already added to a person.' }); return; }
     setAttachments((current) => setAttachmentFilesByType(current, PEOPLE_DOCUMENT, fresh));
@@ -1297,20 +1344,20 @@ export function AddEnquiryPage() {
         else {
           try {
             reading = documentReadings.current.get(file) || null;
-            if (!reading) { reading = await readIntakeDocument(file, kind, readEnquiryCompanyDocument, readEnquiryIdentityDocument); documentReadings.current.set(file, reading); }
+            if (!reading) { reading = await readIntakeDocument(file, kind === 'ADDITIONAL_PASSPORT' ? 'PASSPORT' : kind, readEnquiryCompanyDocument, readEnquiryIdentityDocument); documentReadings.current.set(file, reading); }
           } catch { reading = null; }
         }
         const identity = reading?.kind === 'IDENTITY' ? reading.data : null;
         updateDocumentPeople((current) => {
-          const merged = identity ? mergeDocumentPersonInto(current, personId, identity, file.name) : current.map((person) => person.id === personId ? { ...person, files: [...new Set([...person.files, file.name])] } : person);
-          return merged.map((person) => person.id === personId ? { ...person, kinds: { ...(person.kinds || {}), [file.name]: kind } } : person);
+          const merged = identity ? mergeDocumentPersonInto(current, personId, identity, file.name, kind === 'ADDITIONAL_PASSPORT') : current.map((person) => person.id === personId ? { ...person, files: [...new Set([...person.files, file.name])] } : person);
+          return merged.map((person) => person.id === personId ? { ...person, kinds: { ...(person.kinds || {}), [file.name]: person.row.additionalPassportFile === file.name ? 'ADDITIONAL_PASSPORT' : kind } } : person);
         });
         if (!identity) warning = true;
         notes.push(identity ? `${file.name}: details read.` : `${file.name}: added; type the name and check the details.`);
       }
       // A person who already has positions gets the newly read details on their rows.
       const person = documentPeopleRef.current.find((item) => item.id === personId);
-      if (person?.positions?.length) placeDocumentPerson(person, person.positions);
+      if (person?.positions?.length) placeDocumentPerson(person, person.positions, before);
       return { tone: warning ? 'warn' : 'ok', text: notes.join(' ') } as FillOutcome;
     });
     extractionQueue.current = task.catch(() => undefined);
@@ -1638,6 +1685,7 @@ export function AddEnquiryPage() {
               attachments={attachments}
               onChange={setAttachments}
               onFilesAdded={readAttachment}
+              onViewFile={(name) => void viewContactCopy(name)}
               profile={form.enquiryType === 'EXISTING_LEGAL_ENTITY' ? {
                 fields: [
                   { key: 'companyName', label: 'Legal Name of Company *', kind: 'text' as const },
@@ -1684,6 +1732,7 @@ export function AddEnquiryPage() {
                 onAddIdentityFiles: (personId, kind, files) => void addPersonFiles(personId, kind, files),
                 onAddEntityFiles: (personId, documentType, files) => void addEntityFiles(personId, documentType, files),
                 onRemoveFile: removePersonFile,
+                onViewFile: (name) => void viewContactCopy(name),
                 onPositions: setPersonPositions,
                 contactNote: contactPersonNote
               }}
@@ -2078,6 +2127,7 @@ function AttachmentRows({
   attachments,
   onChange,
   onFilesAdded,
+  onViewFile,
   people,
   profile
 }: {
@@ -2087,6 +2137,7 @@ function AttachmentRows({
   onChange: (attachments: AttachmentDraft[]) => void;
   // Reads a file added to a type that can fill the form (company CR, key contact ID); null when it does not apply.
   onFilesAdded?: (documentType: string, files: File[]) => Promise<FillOutcome | null>;
+  onViewFile?: (name: string) => void;
   // The QID / passport of each person with their positions; not shown for a current client's additional uploads.
   people?: ComponentProps<typeof PartiesPanel>;
   // Live Entity profile shown beside the company documents (existing legal entity only).
@@ -2185,6 +2236,7 @@ function AttachmentRows({
       title={crDocumentLabels[attachment.documentType] || attachment.documentType}
       dense={Boolean(profile)}
       names={attachmentDisplayNames(attachment)}
+      onView={onViewFile}
       reading={readingType === attachment.documentType}
       note={readNotes[attachment.documentType]}
       onNote={(outcome) => setReadNotes((current) => ({ ...current, [attachment.documentType]: outcome }))}
@@ -2208,10 +2260,10 @@ function AttachmentRows({
                 : 'Upload the company documents, then add the QID / passport of each person with their positions.'}
           </p>
         </div>
-        <button type="button" onClick={addAdditionalUpload} className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+        {isAdditionalUploadOnly || tab === 'company' ? <button type="button" onClick={addAdditionalUpload} className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
           <Plus aria-hidden="true" className="h-4 w-4" />
           Add Document
-        </button>
+        </button> : null}
       </div>
 
       {!isAdditionalUploadOnly ? (
@@ -2284,9 +2336,9 @@ function AttachmentRows({
         </>
       ) : null}
 
-      {additionalEntries.length ? (
+      {additionalEntries.length && (isAdditionalUploadOnly || tab === 'company') ? (
         <section aria-label="Additional documents">
-          {!isAdditionalUploadOnly ? <h3 className="mb-2 text-sm font-semibold text-slate-900">Additional documents</h3> : null}
+          {!isAdditionalUploadOnly ? <h3 className="mb-2 text-sm font-semibold text-slate-900">Additional company documents</h3> : null}
           <div className="grid gap-3 md:grid-cols-2">{additionalEntries.map((entry) => renderCard(entry, true))}</div>
         </section>
       ) : null}

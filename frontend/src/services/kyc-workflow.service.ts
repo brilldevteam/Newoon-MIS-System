@@ -1114,9 +1114,10 @@ export function readEnquiryIdentityDocument(identityType: 'PASSPORT' | 'QID', fi
 
 // Company details (and, with the company's AI service, the people listed) read from a Commercial Registration copy
 // to pre-fill the enquiry form. Nothing is stored.
-export function readEnquiryCompanyDocument(file: File) {
+export function readEnquiryCompanyDocument(file: File, documentType?: string) {
   const data = new FormData();
   data.append('files', file);
+  if (documentType) data.append('documentType', documentType);
   return api.post<DocumentReading>('/enquiries/company-documents/read', data, { timeout: 150000 }).then((response) => response.data);
 }
 

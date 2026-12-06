@@ -63,8 +63,8 @@ export class EnquiriesController {
   @Roles('OPERATING_TEAM', 'AML_SUPERVISOR', 'COMPANY_ADMIN', 'SUPER_ADMIN')
   @Post('company-documents/read')
   @UseInterceptors(FilesInterceptor('files', 1, uploadInterceptorOptions(standardDocumentKinds)))
-  readCompanyDocument(@CurrentUser() user: RequestUser, @UploadedFiles() files: Array<{ originalname: string; mimetype: string; size: number; buffer: Buffer }>) {
-    return this.enquiriesService.readCompanyDocument(user, files || []);
+  readCompanyDocument(@CurrentUser() user: RequestUser, @UploadedFiles() files: Array<{ originalname: string; mimetype: string; size: number; buffer: Buffer }>, @Body('documentType') documentType?: string) {
+    return this.enquiriesService.readCompanyDocument(user, files || [], documentType);
   }
 
   @Roles('AML_SUPERVISOR', 'COMPANY_ADMIN', 'SUPER_ADMIN')

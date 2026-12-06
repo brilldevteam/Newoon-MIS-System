@@ -18,6 +18,8 @@ async function main() {
     attachments: [{ id: '1', documentType: 'Commercial Registration / CR Extract', fileName: 'Commercial Registration.pdf', storagePath: 'x' }, { id: '2', documentType: 'QID / Passport copies', fileName: 'qid.jpeg', storagePath: 'y' }],
     statusHistory: [{ id: 'h1', toStatus: 'DRAFT', createdAt: '2026-11-28T09:00:00Z', changedBy: { firstName: 'Operating', lastName: 'Team', email: 'o@example.test' }, note: 'Enquiry created' }], comments: []
   };
+  Object.assign(enquiry.details.companyProfile, { taxExpiryDate: '2028-12-02', computerCardNo: '17-1234', computerCardExpiryDate: '2029-12-02', commercialLicenseNo: 'LIC12345', commercialLicenseExpiryDate: '2030-12-02' });
+  Object.assign(enquiry.details.documentPeople[0].row, { additionalPassportNumber: 'SECOND9876', additionalPassportExpiry: '2035-04-02', additionalPassportNationality: 'Nepal' });
   const browser = await puppeteer.launch({ executablePath: process.env.CHROMIUM_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true, args: ['--no-sandbox'] });
   const output = path.join(os.tmpdir(), 'newoon-enquiry-details'); fs.mkdirSync(output, { recursive: true });
   try {
@@ -39,6 +41,8 @@ async function main() {
       const attachmentRow = await page.evaluate(() => [...document.querySelectorAll('li')].find((li) => li.textContent.includes('qid.jpeg') && li.querySelector('button[aria-label^="View"]'))?.textContent || '');
       assert.ok(attachmentRow.includes('ALPHA OWNER ONE') && attachmentRow.includes('QID'), 'The QID copy shows the person name and type, with the file name beneath');
       assert.ok(await page.$('a[href="/enquiries/synthetic/edit"]'), 'Edit Enquiry stays available');
+      const savedDetailsText = await page.$eval('#root', root => root.textContent);
+      for (const value of ['17-1234', 'LIC12345', '2028-12-02', '2030-12-02', 'SECOND9876', '2035-04-02']) assert.ok(savedDetailsText.includes(value), `Saved detail ${value} is visible`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No horizontal overflow');
       await page.screenshot({ path: path.join(output, `details-${width}.png`), fullPage: true });
       if (width === 1440) {

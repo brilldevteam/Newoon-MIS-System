@@ -114,7 +114,7 @@ function checkQfcLayout() {
   ];
   const raw = layout.map((line) => line.map((cell) => cell.text).join(' ')).join('\n');
   const before = parser.parseDocumentText('CR_EXTRACT_EN', raw);
-  assert.equal(before.company.legalName, 'Synthetic Software and Stamp of Entity: -', 'Without positions the name runs into the next column (the reported issue)');
+  assert.equal(before.company.legalName, 'Synthetic Software and', 'Even without positions a neighboring stamp label is not included in the name');
 
   const read = parser.parseDocumentText('CR_EXTRACT_EN', raw, layout);
   assert.equal(read.company.legalName, 'Synthetic Software and Information Technology Co LLC', 'Name from its own column, wrapped lines joined');

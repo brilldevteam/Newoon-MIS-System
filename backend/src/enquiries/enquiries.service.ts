@@ -69,17 +69,25 @@ export class EnquiriesService {
     }
     // A card without machine-readable lines (older residency permit) is read from its printed labels.
     let card = null;
-    if (this.idReader && (!read || (!read.documentNumber && !read.expiryDate))) card = await this.idReader.readPrintedCard(files[0]).catch(() => null);
+    if (this.idReader) card = await this.idReader.readPrintedCard(files[0]).catch(() => null);
     return identityReading(read, identityType, card);
   }
 
   // Reads a company's Commercial Registration to pre-fill the company and its corporate shareholders on the enquiry
   // form: with the company's AI service when it is set up, otherwise on this server. Nothing is stored.
-  async readCompanyDocument(user: RequestUser, files: Array<{ originalname: string; mimetype: string; size: number; buffer: Buffer }>) {
+  async readCompanyDocument(user: RequestUser, files: Array<{ originalname: string; mimetype: string; size: number; buffer: Buffer }>, documentType?: string) {
     if (files.length !== 1) throw new BadRequestException('Select one file to read.');
     validateUploadFiles(files, standardDocumentKinds, 'document');
     if (!this.documentReader) throw new BadRequestException('Document reading is not available.');
-    return this.documentReader.read(user.tenantId || '', 'CR_EXTRACT_EN', files[0]);
+    const types: Record<string, string> = {
+      'Commercial Registration / CR Extract': 'CR_EXTRACT_EN', 'Commercial Registration Extract (Arabic)': 'CR_EXTRACT_AR',
+      'Public CR (Public portal)': 'PUBLIC_CR', 'Entity Card / Computer Card': 'COMPUTER_CARD',
+      'Tax Card': 'TAX_CARD', 'Commercial License': 'COMMERCIAL_LICENSE',
+      'Certificate of Incorporation': 'CERT_INCORPORATION', 'Articles of Association': 'ARTICLES'
+    };
+    const type = documentType ? types[documentType] : 'CR_EXTRACT_EN';
+    if (documentType && !type) throw new BadRequestException('Unsupported company document type.');
+    return this.documentReader.read(user.tenantId || '', type, files[0]);
   }
 
   async downloadPreliminaryPdf(user: RequestUser, id: string) {
@@ -1287,7 +1295,7 @@ export class EnquiriesService {
     const profile = this.objectValue(details.companyProfile);
     const company = (key: string) => this.optionalText(profile[key]) || '';
     return {
-      ...Object.fromEntries(['commercialRegistrationNo', 'dateOfIncorporation', 'crExpiryDate', 'placeOfIncorporation', 'shareCapital', 'taxIdentificationNo', 'poBox', 'website', 'financialYearEnd', 'approvedAuditor'].map((key) => [key, company(key)]).filter(([, value]) => value)),
+      ...Object.fromEntries(['commercialRegistrationNo', 'dateOfIncorporation', 'crExpiryDate', 'placeOfIncorporation', 'shareCapital', 'taxIdentificationNo', 'taxExpiryDate', 'computerCardNo', 'computerCardExpiryDate', 'commercialLicenseNo', 'commercialLicenseExpiryDate', 'poBox', 'website', 'financialYearEnd', 'approvedAuditor'].map((key) => [key, company(key)]).filter(([, value]) => value)),
       legalName: this.optionalText(preliminary.companyName) || enquiry.companyName || enquiry.proposedCompanyName || enquiry.client?.name || '',
       // Prefer the country captured on the enquiry; older enquiries fall back to the previous behaviour.
       countryOfIncorporation: this.optionalText(preliminary.countryOfIncorporation) || company('countryOfIncorporation') || this.optionalText(details.countryOfIncorporation) || this.optionalText(preliminary.jurisdiction) || enquiry.headOfficeCountry || enquiry.branchCountry || '',
@@ -1338,6 +1346,9 @@ export class EnquiriesService {
       qidExpiry: this.optionalText(details.keyContactQidExpiryDate) || '',
       passportNumber: this.optionalText(details.keyContactPassportNumber) || '',
       passportExpiry: this.optionalText(details.keyContactPassportExpiryDate) || '',
+      additionalPassportNumber: this.optionalText(details.keyContactAdditionalPassportNumber) || '',
+      additionalPassportExpiry: this.optionalText(details.keyContactAdditionalPassportExpiry) || '',
+      additionalPassportNationality: this.optionalText(details.keyContactAdditionalPassportNationality) || '',
       mobileNumber: enquiry.keyContactPhone || '',
       email: enquiry.keyContactEmail || ''
     };

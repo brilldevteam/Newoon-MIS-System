@@ -23,4 +23,4 @@ export const crDocumentLabels: Record<string, string> = {
 };
 // Everything the enquiry Attachments step offers: the KYC list plus the extra CR copies. Corporate shareholders are now
 // added as entities on the Persons tab, so the separate "CR of legal entity parties" upload is not offered any more.
-export const enquiryDocumentTypes = [...kycDocumentTypes.filter((type) => type !== 'CR of legal entity parties'), ...crDocumentTypes.slice(1)];
+export const enquiryDocumentTypes = [...kycDocumentTypes.filter((type) => type !== 'CR of legal entity parties'), 'Commercial License', ...crDocumentTypes.slice(1)];

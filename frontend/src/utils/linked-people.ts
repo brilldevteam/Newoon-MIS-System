@@ -8,7 +8,8 @@ type Row = Record<string, any>;
 // Details that belong to the person, not to the role (share %, position, signatory, address stay per row).
 export const PERSON_FIELDS = [
   'fullName', 'title', 'nationality', 'nationalityOther', 'dateOfBirth', 'qidNumber', 'qidExpiry', 'passportNumber', 'passportExpiry',
-  'isPep', 'pepDetails', 'dualCitizenship', 'otherNationality'
+  'isPep', 'pepDetails', 'dualCitizenship', 'otherNationality',
+  'additionalPassportNumber', 'additionalPassportExpiry', 'additionalPassportNationality', 'additionalPassportFile'
 ] as const;
 
 // hidden: kept in step (synced) but not offered or named, e.g. a company shareholder or a UBO row that mirrors a

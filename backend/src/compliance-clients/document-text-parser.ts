@@ -10,7 +10,8 @@ export type DocumentSuggestion = {
 
 export type CompanyField =
   | 'legalName' | 'commercialRegistrationNo' | 'dateOfIncorporation' | 'crExpiryDate' | 'countryOfIncorporation' | 'placeOfIncorporation'
-  | 'legalForm' | 'registeredOfficeAddress' | 'shareCapital' | 'taxIdentificationNo' | 'licenseActivities';
+  | 'legalForm' | 'registeredOfficeAddress' | 'shareCapital' | 'taxIdentificationNo' | 'licenseActivities'
+  | 'taxExpiryDate' | 'computerCardNo' | 'computerCardExpiryDate' | 'commercialLicenseNo' | 'commercialLicenseExpiryDate';
 
 export const SUGGESTED_ROLES = ['SHAREHOLDER', 'DIRECTOR', 'MANAGER', 'AUTHORISED_SIGNATORY', 'SECRETARY', 'CHAIRMAN', 'MANAGING_DIRECTOR', 'GENERAL_MANAGER', 'CEO', 'OTHER'] as const;
 export type SuggestedPerson = { fullName: string; nationality: string | null; roles: Array<(typeof SUGGESTED_ROLES)[number]>; sharePercentage: string | null; idNumber: string | null };
@@ -52,9 +53,14 @@ function clean(value: string | undefined | null, max = 300) {
 // The value after the first label that matches, on the same line.
 function after(text: string, labels: RegExp[], max = 300) {
   for (const label of labels) {
-    const match = new RegExp(`${label.source}\\s*[:\\-–]?\\s*([^\\n]+)`, 'i').exec(text);
-    const value = clean(match?.[1], max);
-    if (value) return value;
+    const matches = text.matchAll(new RegExp(`${label.source}\\s*[:\\-–]?\\s*([^\\n]+)`, 'gi'));
+    for (const match of matches) {
+      const bounded = match[1]?.split(/\s+(?=(?:stamp\s*of\s*entity|contact\s*number|(?:share\s*)?capital|legal\s*form|registered\s*office\s*address)\s*:)/i)[0];
+      const value = clean(bounded, max);
+      if (!value || /^(?:contact\s*number|stamp\s*of\s*entity|telephone)\s*:?-?$/i.test(value)) continue;
+      if (/capital/i.test(label.source) && (!/\d/.test(value) || /not\s+the\s+(?:issued|paid)|disclaimer/i.test(value))) continue;
+      return value;
+    }
   }
   return null;
 }
@@ -80,7 +86,7 @@ function idAfter(text: string, labels: RegExp[]) {
 
 const EXPIRY = [/expiry\s*date/, /date\s*of\s*expiry/, /expiration\s*date/, /valid\s*(?:until|till|to|up\s*to)/, /expires?\s*on/, /expiry/];
 const ISSUE = [/issue\s*date/, /date\s*of\s*issue/, /issued\s*on/];
-const INCORPORATION = [/date\s*of\s*(?:incorporation|registration|establishment)/, /(?:incorporation|registration|establishment)\s*date/];
+const INCORPORATION = [/date\s*of\s*(?:incorporation|registration|establishment)/, /(?:incorporation|registration|establishment)\s*date/, /(?:incorporated|registered|established)\s*(?:on|date)/];
 const NAME = [/(?:company|trade|commercial|entity|legal|establishment)\s*name(?:\s*\(english\))?/, /name\s*of\s*(?:the\s*)?(?:company|entity|firm)/];
 
 const COMPANY_DOCUMENTS = ['CR_EXTRACT_EN', 'CR_EXTRACT_AR', 'PUBLIC_CR', 'CERT_INCORPORATION', 'COMMERCIAL_LICENSE', 'ARTICLES'];
@@ -125,9 +131,12 @@ export function parseDocumentText(typeKey: string, raw: string, layout?: TextLin
     else if (/QFC|Qatar\s*Financial\s*Cent/i.test(text) || /State\s*of\s*Qatar|Ministry\s*of\s*Commerce/i.test(text)) company.countryOfIncorporation = 'Qatar';
   } else if (typeKey === 'COMPUTER_CARD') {
     documentNumber = idAfter(text, [/establishment\s*(?:id|no\.?|number)/, /computer\s*card\s*(?:no\.?|number)/, /card\s*(?:no\.?|number)/]);
+    company.computerCardNo = documentNumber;
+    company.computerCardExpiryDate = expiry;
   } else if (typeKey === 'TAX_CARD') {
     documentNumber = idAfter(text, [/tax\s*(?:identification|registration|card)?\s*(?:no\.?|number)/, /\bTIN\b/]);
     if (documentNumber) company.taxIdentificationNo = documentNumber;
+    company.taxExpiryDate = expiry;
   } else if (typeKey === 'NATIONAL_ADDRESS') {
     documentNumber = idAfter(text, [/certificate\s*(?:no\.?|number)/, /reference\s*(?:no\.?|number)/]);
   } else {
@@ -142,6 +151,12 @@ export function parseDocumentText(typeKey: string, raw: string, layout?: TextLin
     documentNumber = moci.company.commercialRegistrationNo || documentNumber;
   }
   for (const key of Object.keys(company) as Array<keyof typeof company>) if (!company[key]) delete company[key];
+  if (typeKey === 'COMMERCIAL_LICENSE') {
+    company.commercialLicenseNo = idAfter(text, [/(?:commercial\s*)?licen[cs]e\s*(?:no\.?|number)/]) || documentNumber;
+    company.commercialLicenseExpiryDate = expiry;
+  }
+  Object.assign(company, sanitizeCompanyFields(company));
+  for (const key of Object.keys(company) as Array<keyof typeof company>) if (!company[key]) delete company[key];
   return {
     document: {
       documentNumber,
@@ -153,6 +168,16 @@ export function parseDocumentText(typeKey: string, raw: string, layout?: TextLin
     company,
     people: COMPANY_DOCUMENTS.includes(typeKey) ? moci?.people || fromLayout?.people || [] : []
   };
+}
+
+// OCR and model output must not turn neighboring labels or explanatory notes into client data.
+export function sanitizeCompanyFields(company: DocumentSuggestion['company']): DocumentSuggestion['company'] {
+  const next = { ...company };
+  if (next.legalName) next.legalName = clean(next.legalName.split(/\bstamp\s*of\s*entity\s*:/i)[0], 200);
+  if (next.legalForm) next.legalForm = clean(next.legalForm.split(/\b(?:share\s*)?capital\s*:/i)[0], 100);
+  if (next.registeredOfficeAddress && /^(?:contact\s*number|telephone|email|registered\s*office\s*address)\s*:?-?$/i.test(next.registeredOfficeAddress.trim())) next.registeredOfficeAddress = null;
+  if (next.shareCapital && (!/\d/.test(next.shareCapital) || /not\s+the\s+(?:issued|paid)|for\s+information|disclaimer/i.test(next.shareCapital))) next.shareCapital = null;
+  return next;
 }
 
 // ---- Reading positioned text (PDF text layer) ----
@@ -220,15 +245,23 @@ export function readLayout(input: TextLine[]) {
         // Value to the right, continued on the following lines in the same column.
         parts.push(...rest.filter((other) => other.x < columnEnd).map((other) => other.text));
         for (let follow = lineIndex + 1; follow < Math.min(lines.length, lineIndex + 6); follow += 1) {
+          if (SECTION_END.test(bare(lines[follow].map(other => other.text).join(' ')))) break;
           const row = lines[follow].filter((other) => !consumed.has(key(follow, other)));
           if (!row.some((other) => near(other.x, valueCell.x)) || row.some((other) => other.x < valueCell.x - 8)) break;
           const inColumn = row.filter((other) => other.x >= valueCell.x - 8 && other.x < columnEnd);
           if (inColumn.some(isLabelCell)) break;
           parts.push(...inColumn.map((other) => other.text));
         }
-      } else if (!cell.text.trim().endsWith(':') && lines[lineIndex + 1] && !lines[lineIndex + 1].some(isLabelCell)) {
-        // A column header with its value on the next line ("Registered Office Address" over the address).
-        parts.push(...lines[lineIndex + 1].filter((other) => other.x >= cell.x - 8 && other.x < columnEnd).map((other) => other.text));
+      } else if (lines[lineIndex + 1]) {
+        // A label's value may be below it even when the label ends in ':'; other columns stay outside this range.
+        for (let follow = lineIndex + 1; follow < Math.min(lines.length, lineIndex + 6); follow += 1) {
+          if (SECTION_END.test(bare(lines[follow].map(other => other.text).join(' ')))) break;
+          const inColumn = lines[follow].filter((other) => !consumed.has(key(follow, other)) && other.x >= cell.x - 8 && other.x < columnEnd);
+          if (!inColumn.length || inColumn.some(isLabelCell)) break;
+          parts.push(...inColumn.map((other) => other.text));
+          // Dates and numbers occupy one row; only names, addresses and legal forms may wrap.
+          if (!/name|address|legal\s*form/i.test(label)) break;
+        }
       }
       const value = bare(parts.filter((part) => bare(part) !== ':').join(' '));
       if (value && value !== '-') pairs.push([label, value]);

@@ -129,9 +129,17 @@ async function checkEnquiryRead() {
   const service = new EnquiriesService({}, {}, undefined, documentReader);
   await service.readCompanyDocument({ ...aml, roles: ['OPERATING_TEAM'] }, [png()]);
   assert.deepEqual(seen, [['tenant-a', 'CR_EXTRACT_EN']], "The user's company settings are used");
+  for (const [label, key] of [
+    ['Tax Card', 'TAX_CARD'], ['Entity Card / Computer Card', 'COMPUTER_CARD'],
+    ['Commercial License', 'COMMERCIAL_LICENSE'], ['Commercial Registration Extract (Arabic)', 'CR_EXTRACT_AR']
+  ]) {
+    await service.readCompanyDocument(aml, [png()], label);
+    assert.deepEqual(seen.at(-1), ['tenant-a', key], `${label} uses its own extraction rules`);
+  }
+  await assert.rejects(service.readCompanyDocument(aml, [png()], 'UNKNOWN'), /Unsupported company document/);
   await assert.rejects(service.readCompanyDocument(aml, [png(), png()]), /Select one file/);
   await assert.rejects(service.readCompanyDocument(aml, [exe()]), (error) => error.status === 400);
-  const id = await new EnquiriesService({}, {}, { read: async () => qid }).readIdentityDocument('QID', [png()]);
+  const id = await new EnquiriesService({}, {}, { read: async () => qid, readPrintedCard: async () => null }).readIdentityDocument('QID', [png()]);
   assert.equal(id.identityType, 'QID');
   assert.equal(id.documentNumber, '28240002378');
 }

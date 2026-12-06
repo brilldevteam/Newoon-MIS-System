@@ -27,22 +27,24 @@ export function documentPeopleRows(value: unknown): DocumentPeopleRows {
     const fullName = text(row.fullName);
     if (!fullName) continue;
     const positions = (Array.isArray(source.positions) ? source.positions : []).map((position) => text(position, 80)).filter(Boolean).slice(0, 20);
+    const entity = source.partyType === 'ENTITY';
     const person: Row = withDerivedIdentity({
+      ...Object.fromEntries(['title', 'dualCitizenship', 'address', 'telephone', 'email', 'nationalAddressExpiry', 'additionalPassportNumber', 'additionalPassportExpiry', 'additionalPassportNationality', 'additionalPassportFile', 'crNumber', 'incorporationDate', 'crExpiry', 'country', 'place', 'legalForm', 'shareCapital', 'taxNo', 'taxExpiryDate', 'computerCardNo', 'computerCardExpiryDate', 'commercialLicenseNo', 'commercialLicenseExpiryDate', 'activities'].map(key => [key, text(row[key])]).filter(([, value]) => value)),
       fullName,
-      nationality: text(row.nationality),
-      dateOfBirth: text(row.dateOfBirth),
+      nationality: entity ? text(row.country) || text(row.nationality) : text(row.nationality),
+      dateOfBirth: text(entity ? row.incorporationDate : row.dateOfBirth),
       qidNumber: text(row.qidNumber),
       qidExpiry: text(row.qidExpiry),
       passportNumber: text(row.passportNumber),
       passportExpiry: text(row.passportExpiry),
-      identityNumber: ''
+      ...(entity ? { shareholderType: 'Corporate Entity', identityNumber: text(row.crNumber) } : { identityNumber: '' })
     });
     const shareholder = positions.some((position) => normalized(position) === SHAREHOLDER);
     const ubo = positions.some((position) => normalized(position) === UBO);
     // Ownership and the key contact are not management positions.
     const officer = positions.filter((position) => ![SHAREHOLDER, UBO, CONTACT_PERSON].includes(normalized(position)));
-    if (shareholder) out.shareholders.push({ ...person, id: randomUUID(), shareholderType: 'Individual', address: '', ownershipPercentage: text(row.ownershipPercentage, 10), isUbo: ubo, parentRowId: '' });
-    else if (ubo) out.ubos.push({ ...person, id: randomUUID(), shareholderType: 'Individual', address: '', ownershipPercentage: text(row.ownershipPercentage, 10), isUbo: true });
+    if (shareholder) out.shareholders.push({ ...person, id: randomUUID(), shareholderType: entity ? 'Corporate Entity' : 'Individual', address: text(row.address), ownershipPercentage: text(row.ownershipPercentage, 10), isUbo: ubo, parentRowId: '' });
+    else if (ubo) out.ubos.push({ ...person, id: randomUUID(), shareholderType: entity ? 'Corporate Entity' : 'Individual', address: text(row.address), ownershipPercentage: text(row.ownershipPercentage, 10), isUbo: true });
     if (officer.length) out.management.push({ ...person, id: randomUUID(), position: officer.join(', '), positions: officer });
   }
   return out;

@@ -38,17 +38,25 @@ export type Placement = { shareholders: Row[]; ubos: Row[]; management: Row[]; c
 
 function personValues(person: DocumentPerson, layout: PlacementLayout): Row {
   const out: Row = {};
-  for (const field of ['fullName', 'dateOfBirth', 'qidNumber', 'qidExpiry', 'passportNumber', 'passportExpiry'] as const) {
+  for (const field of ['fullName', 'dateOfBirth', 'qidNumber', 'qidExpiry', 'passportNumber', 'passportExpiry', 'additionalPassportNumber', 'additionalPassportExpiry', 'additionalPassportNationality', 'additionalPassportFile', 'dualCitizenship', 'email', 'telephone'] as const) {
     if (text(person.row[field])) out[field] = text(person.row[field]);
   }
   if (text(person.row.nationality)) out.nationality = layout.nationality(text(person.row.nationality));
+  if (text(person.row.ownershipPercentage)) out.ownershipPercentage = text(person.row.ownershipPercentage);
+  if (person.partyType === 'ENTITY') {
+    Object.assign(out, {
+      shareholderType: 'Corporate Entity', identityNumber: text(person.row.crNumber),
+      dateOfBirth: text(person.row.incorporationDate), nationality: layout.nationality(text(person.row.country)), address: text(person.row.address)
+    });
+    for (const key of ['crNumber', 'crExpiry', 'legalForm', 'shareCapital', 'taxNo', 'taxExpiryDate', 'computerCardNo', 'computerCardExpiryDate', 'commercialLicenseNo', 'commercialLicenseExpiryDate'] as const) if (text(person.row[key])) out[key] = text(person.row[key]);
+  }
   return out;
 }
 
 // Fills only what the row does not already hold; nothing typed is overwritten.
-function fillEmpty(row: Row, values: Row): Row {
+function fillEmpty(row: Row, values: Row, previous?: Row): Row {
   const next = { ...row };
-  for (const [key, value] of Object.entries(values)) if (!text(next[key])) next[key] = value;
+  for (const [key, value] of Object.entries(values)) if (!text(next[key]) || (previous && text(next[key]) === text(previous[key]))) next[key] = value;
   return withDerivedIdentity(next);
 }
 
@@ -63,6 +71,7 @@ function findIndex(rows: Row[], keys: string[], names: string[]) {
 
 export function placePerson(current: { shareholders: Row[]; ubos: Row[]; management: Row[] }, person: DocumentPerson, positions: string[], layout: PlacementLayout, before?: DocumentPerson): Placement {
   const values = personValues(person, layout);
+  const previous = before ? personValues(before, layout) : undefined;
   const keys = [...personKeys(person.row), ...(before ? personKeys(before.row) : [])];
   const names = [text(person.row.fullName), text(before?.row.fullName)];
   const shareholder = positions.includes(SHAREHOLDER);
@@ -78,10 +87,10 @@ export function placePerson(current: { shareholders: Row[]; ubos: Row[]; managem
   // Shareholders (and a shareholder who is also a beneficial owner).
   const sIndex = findIndex(shareholders, keys, names);
   if (shareholder) {
-    if (sIndex >= 0) shareholders[sIndex] = { ...fillEmpty(shareholders[sIndex], values), isUbo: ubo };
+    if (sIndex >= 0) shareholders[sIndex] = { ...fillEmpty(shareholders[sIndex], values, previous), isUbo: ubo };
     else {
       const blank = shareholders.findIndex(emptyRow);
-      const row: Row = { ...fillEmpty({ ...layout.newShareholder() }, values), isUbo: ubo };
+      const row: Row = { ...fillEmpty({ ...layout.newShareholder(), ...(person.partyType === 'ENTITY' ? { shareholderType: 'Corporate Entity' } : {}) }, values), isUbo: ubo };
       if (blank >= 0) shareholders[blank] = { ...row, id: shareholders[blank].id || row.id };
       else shareholders.push(row);
     }
@@ -96,10 +105,10 @@ export function placePerson(current: { shareholders: Row[]; ubos: Row[]; managem
   const uIndex = findIndex(ubos, keys, names);
   const standaloneUbo = ubo && !shareholder;
   if (standaloneUbo) {
-    if (uIndex >= 0) ubos[uIndex] = fillEmpty(ubos[uIndex], values);
+    if (uIndex >= 0) ubos[uIndex] = fillEmpty(ubos[uIndex], values, previous);
     else {
       const blank = ubos.findIndex(emptyRow);
-      const row: Row = { ...fillEmpty({ ...layout.newShareholder() }, values), isUbo: true };
+      const row: Row = { ...fillEmpty({ ...layout.newShareholder(), ...(person.partyType === 'ENTITY' ? { shareholderType: 'Corporate Entity' } : {}) }, values), isUbo: true };
       if (blank >= 0) ubos[blank] = { ...row, id: ubos[blank].id || row.id };
       else ubos.push(row);
     }
@@ -113,7 +122,7 @@ export function placePerson(current: { shareholders: Row[]; ubos: Row[]; managem
     if (mIndex >= 0) {
       // Positions typed on the Management step that are not in the attachment list stay.
       const custom = layout.positionsOf(management[mIndex]).filter((item) => !attachmentPositionOptions.includes(item));
-      management[mIndex] = layout.setPositions(fillEmpty(management[mIndex], values), [...officer, ...custom]);
+      management[mIndex] = layout.setPositions(fillEmpty(management[mIndex], values, previous), [...officer, ...custom]);
     } else {
       const blank = management.findIndex(emptyRow);
       const row = layout.setPositions(fillEmpty({ ...layout.newOfficer() }, values), officer);

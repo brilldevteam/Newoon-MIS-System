@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Building2, ChevronDown, ChevronRight, CheckCircle2, CircleDashed, Plus, Trash2, UserRound } from 'lucide-react';
 import { DocumentCard } from './AttachmentsPanel';
 import { FillNote } from './DocumentFillBar';
@@ -32,9 +32,10 @@ export type PartiesProps = {
   onAdd: (partyType: 'INDIVIDUAL' | 'ENTITY') => void;
   onRemove: (id: string) => void;
   onField: (id: string, key: PartyField, value: string) => void;
-  onAddIdentityFiles: (id: string, kind: 'QID' | 'PASSPORT', files: File[]) => void;
+  onAddIdentityFiles: (id: string, kind: 'QID' | 'PASSPORT' | 'ADDITIONAL_PASSPORT', files: File[]) => void;
   onAddEntityFiles: (id: string, documentType: string, files: File[]) => void;
   onRemoveFile: (id: string, fileName: string) => void;
+  onViewFile?: (name: string) => void;
   onPositions: (id: string, positions: string[]) => void;
   contactNote?: string;
 };
@@ -196,7 +197,7 @@ export function PartiesPanel(props: PartiesProps) {
 
 type BodyProps = PartiesProps & { party: PartyCard };
 
-function IndividualBody({ party, positionOptions, countryOptions, readingId, onField, onAddIdentityFiles, onAddEntityFiles, onRemoveFile, onPositions }: BodyProps) {
+function IndividualBody({ party, positionOptions, countryOptions, readingId, onField, onAddIdentityFiles, onAddEntityFiles, onRemoveFile, onPositions, onViewFile }: BodyProps) {
   const row = party.row;
   const set = (key: PartyField) => (value: string) => onField(party.id, key, value);
   const text = (key: PartyField, placeholder = '') => <input value={row[key] || ''} placeholder={placeholder} onChange={(event) => set(key)(event.target.value)} className={input} />;
@@ -208,12 +209,17 @@ function IndividualBody({ party, positionOptions, countryOptions, readingId, onF
     const present = (['QID', 'PASSPORT'] as const).filter((kind) => party.files.some((file) => file.kind === kind) || has(kind === 'QID' ? row.qidNumber : row.passportNumber));
     return present.length ? [...present] : ['QID'];
   });
+  useEffect(() => {
+    const extracted = (['QID', 'PASSPORT'] as const).filter(kind => has(kind === 'QID' ? row.qidNumber : row.passportNumber));
+    setIds(current => extracted.every(kind => current.includes(kind)) ? current : [...new Set([...current, ...extracted])]);
+  }, [row.qidNumber, row.passportNumber]);
   const toggleId = (kind: 'QID' | 'PASSPORT') => setIds((current) => current.includes(kind) ? (current.length > 1 ? current.filter((item) => item !== kind) : current) : [...current, kind]);
   const withQid = ids.includes('QID');
   const withPassport = ids.includes('PASSPORT');
+  const withAdditionalPassport = yes(row.dualCitizenship) || has(row.additionalPassportNumber) || party.files.some(file => file.kind === 'ADDITIONAL_PASSPORT');
   const tracked: PartyField[] = [
     'title', 'fullName', 'nationality', ...(withQid ? ['qidNumber', 'qidExpiry'] as PartyField[] : []), 'dateOfBirth', ...(withPassport ? ['passportNumber', 'passportExpiry'] as PartyField[] : []),
-    'nationalAddressExpiry', 'telephone', 'email', 'address'
+    'nationalAddressExpiry', 'telephone', 'email', 'address', ...(withAdditionalPassport ? ['additionalPassportNumber', 'additionalPassportExpiry'] as PartyField[] : [])
   ];
   const filled = tracked.filter((key) => has(row[key])).length + (party.positions.length ? 1 : 0);
   const filesOf = (kind: string) => party.files.filter((file) => file.kind === kind);
@@ -226,6 +232,7 @@ function IndividualBody({ party, positionOptions, countryOptions, readingId, onF
         title={title}
         dense
         names={copies.map((file) => file.name)}
+        onView={onViewFile}
         reading={readingId === `${party.id}:${kind}`}
         onSelect={onSelect}
         onRemoveName={(index) => onRemoveFile(party.id, copies[index].name)}
@@ -247,9 +254,10 @@ function IndividualBody({ party, positionOptions, countryOptions, readingId, onF
         </div>
         <span className="text-[11px] text-slate-400">Choose one, or both.</span>
       </div>
-      <DocGroup title="Individual documents" badge={`${[...ids, NATIONAL_ADDRESS_DOCUMENT, POWER_OF_ATTORNEY_DOCUMENT].filter((kind) => filesOf(kind).length).length} of ${ids.length + 2} uploaded`}>
+      <DocGroup title="Individual documents" badge={`${[...ids, ...(withAdditionalPassport ? ['ADDITIONAL_PASSPORT'] : []), NATIONAL_ADDRESS_DOCUMENT, POWER_OF_ATTORNEY_DOCUMENT].filter((kind) => filesOf(kind).length).length} of ${ids.length + 2 + (withAdditionalPassport ? 1 : 0)} uploaded`}>
         {withQid ? card('QID', 'QID', (files) => onAddIdentityFiles(party.id, 'QID', files)) : null}
-        {withPassport ? card('PASSPORT', 'Passport (add one per passport)', (files) => onAddIdentityFiles(party.id, 'PASSPORT', files)) : null}
+        {withPassport ? card('PASSPORT', 'Primary passport', (files) => onAddIdentityFiles(party.id, 'PASSPORT', files)) : null}
+        {withAdditionalPassport ? card('ADDITIONAL_PASSPORT', 'Second passport', (files) => onAddIdentityFiles(party.id, 'ADDITIONAL_PASSPORT', files)) : null}
         {card(NATIONAL_ADDRESS_DOCUMENT, 'National Address certificate', (files) => onAddEntityFiles(party.id, NATIONAL_ADDRESS_DOCUMENT, files))}
         {card(POWER_OF_ATTORNEY_DOCUMENT, 'Power of attorney', (files) => onAddEntityFiles(party.id, POWER_OF_ATTORNEY_DOCUMENT, files))}
       </DocGroup>
@@ -270,6 +278,11 @@ function IndividualBody({ party, positionOptions, countryOptions, readingId, onF
         {withPassport ? <Item label="Passport Number" filled={has(row.passportNumber)} source="Passport">{text('passportNumber')}</Item> : null}
         {withPassport ? <Item label="Passport Expiry Date" filled={has(row.passportExpiry)} source="Passport">{date('passportExpiry')}</Item> : null}
         <Item label="Dual Citizenship"><YesNo label="Dual citizenship" value={yes(row.dualCitizenship)} onChange={(value) => set('dualCitizenship')(value ? 'Yes' : 'No')} /></Item>
+        {withAdditionalPassport ? <>
+          <Item label="Second Passport Number" filled={has(row.additionalPassportNumber)}>{text('additionalPassportNumber')}</Item>
+          <Item label="Second Passport Expiry Date" filled={has(row.additionalPassportExpiry)}>{date('additionalPassportExpiry')}</Item>
+          <Item label="Second Passport Nationality" filled={has(row.additionalPassportNationality)}><SearchableSelect label="" value={row.additionalPassportNationality || ''} options={countryOptions} onChange={set('additionalPassportNationality')} /></Item>
+        </> : null}
         <Item label="PEP"><YesNo label="Politically exposed person" value={yes(row.pep)} onChange={(value) => set('pep')(value ? 'Yes' : 'No')} /></Item>
         <Item label="Designation" filled={party.positions.length > 0} source="Manual entry" wide>
           <SearchableMultiSelect label="" value={party.positions} options={positionOptions} onChange={(value) => onPositions(party.id, value)} placeholder="Select designations" />
@@ -303,6 +316,11 @@ const ENTITY_FIELDS: Array<[PartyField, string, EntityKind]> = [
   ['address', 'Registered Office Address', 'textarea'],
   ['shareCapital', 'Share Capital', 'text'],
   ['taxNo', 'Tax Card No (TIN)', 'text'],
+  ['taxExpiryDate', 'Tax Card Expiry Date', 'date'],
+  ['computerCardNo', 'Computer Card Number', 'text'],
+  ['computerCardExpiryDate', 'Computer Card Expiry Date', 'date'],
+  ['commercialLicenseNo', 'Commercial License Number', 'text'],
+  ['commercialLicenseExpiryDate', 'Commercial License Expiry Date', 'date'],
   ['poBox', 'PO Box Number', 'text'],
   ['telephone', 'Telephone', 'text'],
   ['email', 'Email', 'text'],
@@ -310,11 +328,11 @@ const ENTITY_FIELDS: Array<[PartyField, string, EntityKind]> = [
   ['nature', 'Main Purpose / Nature of Business', 'textarea'],
   ['industry', 'Related Industry', 'text'],
   ['activities', 'License Activities', 'textarea'],
-  ['financialYearEnd', 'Financial Year End', 'text'],
+  ['financialYearEnd', 'Financial Year End', 'date'],
   ['auditor', 'Approved Auditor Name', 'text']
 ];
 
-function EntityBody({ party, positionOptions, countryOptions, legalForms, entityDocumentTypes, entityDocumentLabels, entityCrTypes, readingId, onField, onAddEntityFiles, onRemoveFile, onPositions }: BodyProps) {
+function EntityBody({ party, positionOptions, countryOptions, legalForms, entityDocumentTypes, entityDocumentLabels, entityCrTypes, readingId, onField, onAddEntityFiles, onRemoveFile, onPositions, onViewFile }: BodyProps) {
   const row = party.row;
   const options = positionOptions.filter((position) => ENTITY_POSITIONS.includes(position));
   const hasPosition = (position: string) => party.positions.includes(position);
@@ -328,6 +346,7 @@ function EntityBody({ party, positionOptions, countryOptions, legalForms, entity
         title={entityDocumentLabels[documentType] || documentType}
         dense
         names={copies.map((file) => file.name)}
+        onView={onViewFile}
         reading={readingId === `${party.id}:${documentType}`}
         onSelect={(files) => onAddEntityFiles(party.id, documentType, files)}
         onRemoveName={(index) => onRemoveFile(party.id, copies[index].name)}
@@ -335,14 +354,14 @@ function EntityBody({ party, positionOptions, countryOptions, legalForms, entity
     );
   };
   const crTypes = entityDocumentTypes.filter((type) => entityCrTypes.includes(type));
-  const otherTypes = entityDocumentTypes.filter((type) => !entityCrTypes.includes(type));
+  const otherTypes = [...entityDocumentTypes.filter((type) => !entityCrTypes.includes(type)), 'Additional entity documents'];
   const crCopies = crTypes.filter((type) => party.files.some((file) => file.kind === type)).length;
 
   return (
     <div className={`${LAYOUT} border-t border-slate-100 p-3`}>
       <div className="space-y-3">
         <DocGroup title="Commercial Registration" badge={`${crCopies} of ${crTypes.length} copies`}>{crTypes.map(card)}</DocGroup>
-        <DocGroup title="Company documents">{otherTypes.map(card)}</DocGroup>
+        <DocGroup title={`Documents of ${row.fullName || 'this entity'}`}>{otherTypes.map(card)}</DocGroup>
       </div>
 
       <ProfileShell title="Entity profile" filled={filled} total={ENTITY_FIELDS.length} hint="Fills in as documents are uploaded. Check each value and complete what is missing.">

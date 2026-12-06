@@ -332,6 +332,7 @@ export function EnquiryDetailsPage() {
                   <li key={person.id} className="flex flex-col gap-1.5 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                     <div className="min-w-0">
                       <p className="break-words text-sm font-semibold text-slate-950">{person.row.fullName}</p>
+                      {person.row.additionalPassportNumber ? <p className="mt-0.5 break-words text-xs text-slate-500">Second passport: {person.row.additionalPassportNumber}{person.row.additionalPassportExpiry ? ` | Expiry: ${person.row.additionalPassportExpiry}` : ''}{person.row.additionalPassportNationality ? ` | ${person.row.additionalPassportNationality}` : ''}</p> : null}
                       <p className="mt-0.5 break-words text-xs text-slate-500">{[person.row.qidNumber && `QID ${person.row.qidNumber}`, person.row.passportNumber && `Passport ${person.row.passportNumber}`, person.row.nationality, person.row.ownershipPercentage && `${person.row.ownershipPercentage}%`].filter(Boolean).join(' · ') || 'No identity details'}</p>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
@@ -509,6 +510,8 @@ const companyProfileLabels: Array<[string, string, boolean?]> = [
   ['commercialRegistrationNo', 'Commercial registration no'], ['dateOfIncorporation', 'Date of incorporation'], ['crExpiryDate', 'CR expiry date'],
   ['countryOfIncorporation', 'Country of incorporation'], ['placeOfIncorporation', 'Place of incorporation'], ['legalForm', 'Legal form'],
   ['registeredOfficeAddress', 'Registered office address', true], ['shareCapital', 'Share capital'], ['taxIdentificationNo', 'Tax card no (TIN)'],
+  ['taxExpiryDate', 'Tax card expiry date'], ['computerCardNo', 'Computer card number'], ['computerCardExpiryDate', 'Computer card expiry date'],
+  ['commercialLicenseNo', 'Commercial licence number'], ['commercialLicenseExpiryDate', 'Commercial licence expiry date'],
   ['poBox', 'PO box'], ['telephone', 'Telephone'], ['email', 'Email'], ['website', 'Website'],
   ['businessNature', 'Main purpose / nature of business', true], ['relatedIndustry', 'Related industry'], ['licenseActivities', 'License activities', true],
   ['financialYearEnd', 'Financial year end'], ['approvedAuditor', 'Approved auditor']

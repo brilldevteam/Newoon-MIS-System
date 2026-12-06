@@ -77,7 +77,8 @@ export type DocumentReading = {
   document: { documentNumber: string | null; holderName: string | null; location: string | null; issueDate: string | null; expiryDate: string | null };
   company: Partial<Record<
     'legalName' | 'commercialRegistrationNo' | 'dateOfIncorporation' | 'crExpiryDate' | 'countryOfIncorporation' | 'placeOfIncorporation'
-    | 'legalForm' | 'registeredOfficeAddress' | 'shareCapital' | 'taxIdentificationNo' | 'licenseActivities',
+    | 'legalForm' | 'registeredOfficeAddress' | 'shareCapital' | 'taxIdentificationNo' | 'licenseActivities'
+    | 'taxExpiryDate' | 'computerCardNo' | 'computerCardExpiryDate' | 'commercialLicenseNo' | 'commercialLicenseExpiryDate',
     string
   >>;
   people: Array<{ fullName: string; nationality: string | null; roles: SuggestedRole[]; sharePercentage: string | null; idNumber: string | null }>;

@@ -18,9 +18,10 @@ type FileDropProps = {
   busy?: boolean;
   onSelect: (files: File[]) => void;
   onRemoveName: (index: number) => void;
+  onView?: (name: string) => void;
 };
 
-export function FileDrop({ names, label = 'Upload', hint = STANDARD_DOCUMENT_HINT, compact = false, disabled = false, busy = false, onSelect, onRemoveName }: FileDropProps) {
+export function FileDrop({ names, label = 'Upload', hint = STANDARD_DOCUMENT_HINT, compact = false, disabled = false, busy = false, onSelect, onRemoveName, onView }: FileDropProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [error, setError] = useState('');
   const [over, setOver] = useState(false);
@@ -67,7 +68,7 @@ export function FileDrop({ names, label = 'Upload', hint = STANDARD_DOCUMENT_HIN
           {names.map((name, index) => (
             <li key={`${name}-${index}`} title={name} className="inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700">
               <FileText aria-hidden="true" className="h-3 w-3 shrink-0 text-slate-400" />
-              <span className="max-w-56 truncate">{name}</span>
+              {onView ? <button type="button" onClick={() => onView(name)} title={`View ${name}`} aria-label={`View ${name}`} className="max-w-56 truncate text-sky-700 underline underline-offset-2">{name}</button> : <span className="max-w-56 truncate">{name}</span>}
               <button type="button" disabled={disabled} onClick={() => onRemoveName(index)} aria-label={`Remove ${name}`} title={`Remove ${name}`} className="inline-flex h-4 w-4 items-center justify-center rounded-full text-slate-500 hover:bg-red-50 hover:text-red-600 disabled:opacity-50">
                 <X aria-hidden="true" className="h-3 w-3" />
               </button>
@@ -100,9 +101,10 @@ type DocumentCardProps = {
   onSelect: (files: File[]) => void;
   onRemoveName: (index: number) => void;
   onRemove?: () => void;
+  onView?: (name: string) => void;
 };
 
-export function DocumentCard({ title, names, reading = false, note, onNote, removable = false, dense = false, onSelect, onRemoveName, onRemove }: DocumentCardProps) {
+export function DocumentCard({ title, names, reading = false, note, onNote, removable = false, dense = false, onSelect, onRemoveName, onRemove, onView }: DocumentCardProps) {
   return (
     <article className={`rounded-lg border bg-white shadow-sm ${dense ? 'p-2' : 'p-3'} ${names.length ? 'border-emerald-200' : 'border-slate-200'}`}>
       <header className="flex items-start justify-between gap-2">
@@ -117,7 +119,7 @@ export function DocumentCard({ title, names, reading = false, note, onNote, remo
         </div>
       </header>
       <div className={dense ? 'mt-1.5' : 'mt-2.5'}>
-        <FileDrop names={names} compact hint="" busy={reading} onSelect={onSelect} onRemoveName={onRemoveName} />
+        <FileDrop names={names} compact hint="" busy={reading} onSelect={onSelect} onRemoveName={onRemoveName} onView={onView} />
         {note && onNote ? <FillNote outcome={note} onChange={onNote} /> : null}
       </div>
     </article>

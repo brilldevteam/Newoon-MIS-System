@@ -30,18 +30,33 @@ export function identityReading(read: MrzResult | null, identityType: string | u
   if (!read || (!read.documentNumber && !read.expiryDate)) return card ? cardReading(card, identityType) : NOT_READ;
   // A passport has a TD3 zone with document type P; an ID card such as the QID a TD1 zone.
   const detectedType = read.format === 'TD3' && read.documentType.startsWith('P') ? 'PASSPORT' : read.format === 'TD1' ? 'QID' : null;
+  const mrzName = [read.givenNames, read.surname].filter(Boolean).join(' ');
+  const printedName = card?.fullName || '';
+  const words = (name: string) => name.toUpperCase().replace(/[^A-Z]+/g, ' ').trim().split(/\s+/);
+  // Prefer a clearly labelled printed name only when it corroborates the MRZ, apart from one OCR filler letter.
+  // A genuine initial printed on the document must not be deleted.
+  const mrzWords = words(mrzName);
+  const printedWords = words(printedName);
+  const corroboratedName = printedWords.length >= 2 && (
+    mrzWords.join(' ') === printedWords.join(' ') ||
+    (mrzWords.length === printedWords.length + 1 && mrzWords.some((word, index) => word.length === 1 && mrzWords.filter((_, i) => i !== index).join(' ') === printedWords.join(' ')))
+  );
+  const printedPassport = card?.passportNumber || '';
+  const number = read.documentNumberCheck === 'FAILED' && printedPassport && detectedType === 'PASSPORT' ? printedPassport : read.documentNumber;
   return {
     found: true,
     identityType: detectedType || (identityType === 'QID' || identityType === 'PASSPORT' ? identityType : null),
     typeMatches: !identityType || !detectedType || identityType === detectedType,
-    documentNumber: read.documentNumber,
+    documentNumber: number,
     documentNumberCheck: read.documentNumberCheck,
     expiryDate: read.expiryDate,
     expiryValid: read.expiryValid,
     dateOfBirth: read.dateOfBirth,
-    nameOnDocument: [read.givenNames, read.surname].filter(Boolean).join(' '),
+    nameOnDocument: corroboratedName ? printedName : mrzName,
     nationality: read.nationality,
-    issuingCountry: read.issuingCountry
+    issuingCountry: read.issuingCountry,
+    ...(card?.qidNumber ? { qid: { number: card.qidNumber, expiry: card.qidExpiry } } : {}),
+    ...(card?.passportNumber ? { passport: { number: detectedType === 'PASSPORT' ? number || card.passportNumber : card.passportNumber, expiry: detectedType === 'PASSPORT' ? read.expiryDate || card.passportExpiry : card.passportExpiry } } : {})
   };
 }
 
