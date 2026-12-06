@@ -88,6 +88,10 @@ export class DocumentReaderService implements OnApplicationShutdown {
           read.company[fields[0]] ||= read.document.documentNumber;
           read.company[fields[1]] ||= read.document.expiryDate;
         }
+        // The model may place the CR expiry only in document metadata; the enquiry profile reads company fields.
+        if (['CR_EXTRACT_EN', 'CR_EXTRACT_AR', 'PUBLIC_CR'].includes(typeKey)) {
+          read.company.crExpiryDate ||= read.document.expiryDate;
+        }
         return { ...read, method: 'AI', aiConfigured: true, message: 'Read by your AI service. Check every value against the document before saving.' };
       } catch (error) {
         // The AI reading is a convenience: fall back to the local reader.

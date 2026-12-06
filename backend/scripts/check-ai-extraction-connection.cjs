@@ -26,9 +26,13 @@ async function main() {
       const body = JSON.parse(options.body);
       assert.equal(body.store, false);
       assert.equal(body.input[0].content[1].type, 'input_file');
-      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: '{"document":{},"company":{"legalName":"Example LLC"},"people":[]}' }] }] }) };
+      return { ok: true, json: async () => ({ status: 'completed', output: [{ content: [{ type: 'output_text', text: '{"document":{"expiryDate":"2026-12-31"},"company":{"legalName":"Example LLC"},"people":[]}' }] }] }) };
     };
     assert.equal((await reader.read('test', 'CR_EXTRACT_EN', file)).company.legalName, 'Example LLC');
+    for (const type of ['CR_EXTRACT_EN', 'CR_EXTRACT_AR', 'PUBLIC_CR']) {
+      assert.equal((await reader.read('test', type, file)).company.crExpiryDate, '2026-12-31', `${type} maps the document expiry to the company profile`);
+    }
+    assert.equal((await reader.read('test', 'CERT_INCORPORATION', file)).company.crExpiryDate, undefined, 'Certificate metadata must not become CR expiry');
     global.fetch = async () => ({ ok: true, json: async () => ({ status: 'incomplete' }) });
     const incomplete = await reader.read('test', 'CR_EXTRACT_EN', file);
     assert.equal(incomplete.method, 'NONE');

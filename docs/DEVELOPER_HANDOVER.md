@@ -2,6 +2,8 @@
 
 ## AI Extraction Connection Hardening (2026-12-06)
 
+CR extracts (English, Arabic and Public CR) now map AI document-level expiry metadata into `company.crExpiryDate` when the dedicated field is absent. A supplied company expiry takes precedence; certificate/card dates are not mapped into the CR field. Re-read the CR to populate an already-saved missing value; no existing records are mass-updated.
+
 See `AI_DOCUMENT_READING_SETUP.md` for company-key setup and privacy requirements. Connection tests now exercise Responses with strict output using synthetic text (a small API charge), rather than only model listing. Company extraction requests use `store: false`, reject incomplete/refused outputs and keep the timeout active through response-body reading. Prompts clarify principal entities, wrapped tables and certificate/card layouts. No KYC preview/export layout changes. Live accuracy requires a separately authorized provider test.
 
 ## Enquiry Attachments Step (2026-11-25)
