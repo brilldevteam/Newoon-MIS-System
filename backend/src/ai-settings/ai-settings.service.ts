@@ -65,21 +65,34 @@ export class AiSettingsService {
     return this.view(null);
   }
 
-  // Checks the stored key and model with OpenAI (no document is sent).
+  // Exercise the same API and strict output mode as extraction, using synthetic text only.
   async test(user: RequestUser) {
     const credentials = await this.credentialsFor(this.tenantOf(user), true);
     if (!credentials) return { ok: false, message: 'No usable key is stored. Enter the API key again.' };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
     try {
-      const response = await fetch(`${OPENAI_URL}/models/${encodeURIComponent(credentials.model)}`, {
-        headers: { Authorization: `Bearer ${credentials.apiKey}` },
+      const response = await fetch(`${OPENAI_URL}/responses`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${credentials.apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: credentials.model, store: false,
+          input: 'Connection test only. Return the company name from: Company name: Example Test LLC.',
+          text: { format: { type: 'json_schema', name: 'connection_test', strict: true,
+            schema: { type: 'object', additionalProperties: false, required: ['companyName'], properties: { companyName: { type: 'string' } } } } }
+        }),
         signal: controller.signal
       });
-      if (response.ok) return { ok: true, message: `Connected. The model ${credentials.model} is available to this key.` };
+      if (response.ok) {
+        const body = await response.json() as { status?: string; output?: Array<{ content?: Array<{ type: string; text?: string }> }> };
+        const text = body.output?.flatMap(item => item.content || []).filter(part => part.type === 'output_text').map(part => part.text || '').join('');
+        let valid = false;
+        try { valid = JSON.parse(text || '').companyName === 'Example Test LLC'; } catch { /* Report a failed capability test. */ }
+        return { ok: valid && (!body.status || body.status === 'completed'), message: valid ? `Connected. ${credentials.model} completed the structured extraction test. No client document was sent.` : 'The model did not complete the extraction test. Choose a compatible model and retry.' };
+      }
       if (response.status === 401) return { ok: false, message: 'OpenAI refused the key (401). Check the key and enter it again.' };
       if (response.status === 404) return { ok: false, message: `The key works, but the model "${credentials.model}" is not available to it. Choose another model.` };
       if (response.status === 429) return { ok: false, message: 'OpenAI reports the key is over its quota or rate limit (429).' };
+      if (response.status === 400 || response.status === 403) return { ok: false, message: 'This key/model cannot run structured extraction. Check project permissions and select a compatible model.' };
       return { ok: false, message: `OpenAI answered with status ${response.status}.` };
     } catch (error) {
       this.logger.warn(`AI settings test failed: ${(error as Error).name}`);

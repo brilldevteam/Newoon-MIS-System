@@ -1,5 +1,9 @@
 # Newoon MIS Developer Handover
 
+## AI Extraction Connection Hardening (2026-12-06)
+
+See `AI_DOCUMENT_READING_SETUP.md` for company-key setup and privacy requirements. Connection tests now exercise Responses with strict output using synthetic text (a small API charge), rather than only model listing. Company extraction requests use `store: false`, reject incomplete/refused outputs and keep the timeout active through response-body reading. Prompts clarify principal entities, wrapped tables and certificate/card layouts. No KYC preview/export layout changes. Live accuracy requires a separately authorized provider test.
+
 ## Enquiry Attachments Step (2026-11-25)
 
 - `Select person` includes `Enter a new person manually`, including when no document people exist. Choosing it clears personal/identity fields on that row (and contact email/mobile), without changing other people, attachments, ownership percentages or positions. The KYC editor's separate `Same person as` picker retains its previous empty-option behavior.

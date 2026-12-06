@@ -186,7 +186,7 @@ export function sanitizeCompanyFields(company: DocumentSuggestion['company']): D
 // a value runs into the next column's label ("Brilliant Software and Stamp of Entity: -"). Here every text piece
 // keeps its x position, so values are read from their own column.
 
-export type TextCell = { x: number; text: string };
+export type TextCell = { x: number; text: string; endX?: number; y?: number; page?: number };
 export type TextLine = TextCell[];
 
 const FIELD_LABELS = [
